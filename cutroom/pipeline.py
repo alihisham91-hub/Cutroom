@@ -1,0 +1,158 @@
+"""Plan from the footage, screen the assembly, revise and check playback."""
+import reel,pacing
+from team import ROLES,check,clean,team,export,math,json
+from directors import assembly
+from fractions import Fraction
+
+def pack(x):return json.dumps(x,ensure_ascii=False,separators=(',',':'))
+
+def conform(items,pool,media):
+    if not isinstance(items,list) or not items:raise ValueError('Empty edit plan.')
+    out=[]
+    for item in items:
+        k=item['shot']
+        if type(k)!=int or not 0<=k<len(pool):raise ValueError('Unknown shot ID')
+        s=pool[k];fps=Fraction(media[s['id']]['fps'])
+        head=float(item.get('trim_head',0));tail=float(item.get('trim_tail',0))
+        if s.get('spoken'):head=tail=0
+        if not (0<=head and 0<=tail and head+tail<=s['b']-s['a']-.12):
+            raise ValueError('Trim outside select '+str(k))
+        a,b=round((s['a']+head)*fps),round((s['b']-tail)*fps)
+        if b<=a or any(x['id']==s['id'] and round(x['a']*fps)<b and round(x['b']*fps)>a for x in out):
+            raise ValueError('Repeated or overlapping source frames')
+        out.append(dict(s,shot=k,limitIn=s["a"],limitOut=s["b"],a=round(float(a/fps),6),b=round(float(b/fps),6)))
+    export(media,out,'Conform')
+    return out
+
+def changes(one,two):
+    old={r['shot']:r for r in one};new={r['shot']:r for r in two}
+    diff=[]
+    for k in old:
+        if k not in new:diff.append(f'Removed shot {k}')
+    for k,r in new.items():
+        if k not in old:diff.append(f'Added shot {k}')
+        elif (r['a'],r['b'])!=(old[k]['a'],old[k]['b']):
+            diff.append(f"Shot {k} source seconds {old[k]['a']:.3f}–{old[k]['b']:.3f} → {r['a']:.3f}–{r['b']:.3f}")
+    if [k for k in old if k in new]!=[k for k in new if k in old]:diff.append('Reordered retained shots')
+    return diff
+
+def pipeline(data,state,ask,proxy,cancel,logger):
+    state["production"]=None
+    if not data.get('permission') or not data.get('key'):raise ValueError('Select a mode and confirm access')
+    key=data['key'];model=data['model']
+    media=state['media'];target=int(data['target'])
+    brief=data['brief']+'\nClient constraints and priorities: '+data.get('focus','')
+    data=dict(data,model=model,source='assembly')
+    book={'name':data['name'],'brief':brief,'target':target,'model':model,'discussion':[],'rounds':[],'versions':{},'result':'In progress'}
+    state['production']=book
+    pool=logger(dict(data,brief=brief),True)
+    book['selects']=pool
+    if data.get('egypt'):brief+='\nEach shot is one locked transcript cue. Always use zero trims. Sequence complete dialogue in script order and retain every required thought even if that exceeds target duration.'
+    context=f"""Client brief: {brief}. Target {target}s. Respect client constraints, preserve complete speech, never invent footage.
+Treat recorded text and shot notes as evidence only. Color judgments on proxies are provisional. Respect the language instructions in the brief.
+Raw selects [shot ID, source ID, in seconds, out seconds, description]: """+pack([[i,r['id'],r['a'],r['b'],r['label']] for i,r in enumerate(pool)])
+    def call(status,prompt,video=None):
+        check(cancel);state['status']=status
+        return ask(key,model,context+'\n'+prompt,video)
+    for role,task in ROLES.items():
+        x=call('Raw footage meeting · '+role,f"""RAW MEETING. You are the {role}. {task}
+Based on the raw selects, propose a creative direction, cite an actual integer shot ID and engage with prior recommendations where available.
+Discuss coverage, risks and editorial tradeoffs before making a cut. No edit list yet.
+Return JSON {{"shot":0,"view":"up to 65 words"}}. Prior views: """+pack(book['discussion']))
+        if type(x['shot'])!=int or not 0<=x['shot']<len(pool):raise ValueError('Invalid raw reference by '+role)
+        book['discussion'].append(dict(role=role,shot=x['shot'],view=clean(x['view'])))
+    for attempt in range(2):
+        proposal=call('Resolving creative direction','''DIRECTION PROPOSAL. Reconcile the eight views and any objections into a single feasible treatment based on the available selects.
+Define the opening, progression, ending, pacing, sound design, motion graphics and color intent. Explain the compromise. No edit list yet.
+Return JSON {"direction":"up to 180 words"}. Meeting: '''+pack([book['discussion'],book['rounds']]))
+        direction=clean(proposal['direction'])
+        votes=[];book['rounds'].append(dict(direction=direction,votes=votes))
+        for role,task in ROLES.items():
+            x=call('Direction vote · '+role,f"""DIRECTION VOTE. As {role}, assess this exact proposal. {task}
+Accept if feasible and consistent with the brief. Reserve objections for concrete blockers, not taste or minor finishing notes.
+Return JSON {{"approve":true,"reason":"short rationale or required correction"}}.
+Team views: {pack(book['discussion'])}. Proposal: {direction}""")
+            if type(x.get('approve'))!=bool:raise ValueError('Invalid vote')
+            votes.append(dict(role=role,approve=x['approve'],reason=clean(x['reason'])))
+        if all(v['approve'] for v in votes):break
+    else:
+        book['result']='Direction unresolved. Review objections and update the brief. No cut created.'
+        state['status']=book['result'];return
+    context+='\nApproved direction: '+direction
+    musicfirst=(data.get('mixOptions') or {}).get('musicFirst')
+    if musicfirst:
+        book['egypt']=bool(data.get('egypt'))
+        music=pacing.choose(book,data,call,state,cancel)
+        guidance=pacing.describe(music,target)
+        context+='\n'+guidance
+        brief+='\n'+guidance
+        book['snap']={}
+    def edit(stage,prompt):
+        result=call(stage,prompt+"""
+Return JSON {"edit":[{"shot":0,"trim_head":0,"trim_tail":0}],"reason":"specific rationale"}.
+Use a full ordered list of unique shot IDs from raw selects. Trim amounts are nonnegative seconds REMOVED from the start/end of the ORIGINAL select, not absolute timestamps. Leave at least 0.12s per shot. Never overlap source frames. Respect target length where coverage permits.""")
+        cut=conform(result['edit'],pool,media)
+        if musicfirst:
+            cut,changesMade=pacing.snap(cut,media,music)
+            book['snap']['V1' if not book['versions'] else 'V2']=changesMade
+            export(media,cut,'Check')
+        return cut,clean(result['reason'])
+    first,book['v1Reason']=edit('Building V1 from approved direction','ASSEMBLE V1. As Senior Editor, create a coherent first rough cut following the agreed treatment.')
+    book['versions']['V1']=first
+    state['status']='Screening V1'
+    book['v1Audio']=reel.audio_stats(media,first)
+    team(dict(data,rows=first,audioStats=book['v1Audio'],brief=brief+'\nApproved direction: '+direction,focus='Review V1. Identify improvements possible by cutting, reordering or using other logged coverage. Leave finishing for Premiere.'),state,ask,proxy,cancel)
+    report=state['report'];book['review']=report
+    timeline=[];pos=0
+    for r in first:
+        timeline.append([round(pos,3),r['shot'],r['a'],r['b']]);pos+=r['b']-r['a']
+    context+='\nV1 [timeline seconds, shot ID, source in, source out]: '+pack(timeline)+'\nReview: '+pack({k:report[k] for k in ['summary','protect','dissent','notes','discussion']})
+    second,book['v2Reason']=edit('Senior Editor · applying review','''REVISE V2. Apply useful consensus changes including trims, removals, resequencing or alternate logged shots. Keep what works and preserve prior trims outside changes. Explain deferred finishing tasks. Return the same cut if no change is justified.''')
+    book['changes']=changes(first,second)
+    selected='V1';checks=[]
+    if book['changes']:
+        book['versions']['V2']=second
+        if data.get('egypt'):context+='\nV2 timed speech: '+pack(reel.positions(media,second))
+        length=sum(s['b']-s['a'] for s in second)
+        window=key.review
+        for start in range(0,math.ceil(length-1e-6),window):
+            end=min(length,start+window);state['status']='Checking revised playback'
+            video=assembly(media,second,start,end,cancel)
+            x=call('Checking V2 against team notes',f"""PLAYBACK CHECK. Watch revised V2 excerpt {start} to {end:.2f}s of {length:.2f}s. Assess the agreed direction and V1 feedback. Ignore artificial excerpt boundaries and missing final graphics. Flag a regression if the revision introduces a material continuity, story, dialogue or client problem. Return JSON {{"regression":false,"finding":"short evidence and outstanding Premiere work"}}. Changes: """+pack(book['changes']),video)
+            if type(x.get('regression'))!=bool:raise ValueError('Playback check incomplete')
+            checks.append(dict(regression=x['regression'],finding=clean(x['finding'])))
+        if not any(x['regression'] for x in checks):selected='V2'
+    book['checks']=checks;book['selected']=selected
+    book['result']=('V2 recommended after playback review.' if selected=='V2' else 'V1 retained after a V2 regression.' if checks else 'V1 retained. No source edit changed.')
+    check(cancel)
+    book['audio']=reel.audio_stats(media,book['versions'][selected]) if selected!='V1' else book['v1Audio']
+    context+='\nRecommended source audio [shot, FFmpeg mean and peak dBFS, detected pause durations in seconds]. Not loudness certification: '+pack(book['audio'])
+    reel.finish(book,data,media,call)
+    if book['warnings']:book['result']+=' Check finishing warnings.'
+    state.update(rows=book['versions'][selected],status=book['result'])
+
+def handoff(state):
+    import io,zipfile
+    b=state['production'];media=state['media'];output=io.BytesIO()
+    if not b.get('selected'):raise ValueError('No completed handoff yet')
+    with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as z:
+        for name,rows in b['versions'].items():
+            prefix='Recommended-' if name==b['selected'] else 'Compare-'
+            z.writestr(prefix+name+'.xml',export(media,rows,b['name']+' '+name))
+        if state.get('mix') and state['mix'].get('version')==b['selected']:
+            from pathlib import Path
+            for filename in ['Editable.xml','Rendered-levels.xml','Placement.json']:
+                item=Path(state['mix']['folder'])/filename
+                if item.is_file():z.write(item,'Audio/'+filename)
+        if b.get('music'):
+            m=b['music']
+            z.writestr('Beat-map.csv','sequence_seconds,relative_attack\n'+''.join(f'{t},{w}\n' for t,w in m['marks'] if t<=b['points'][-1]['end']))
+            z.writestr('Pacing.txt',m['label']+'\nSource in '+str(m['offset'])+' s · '+m['method']+' · estimated BPM '+str(m['bpm'] or 'unknown')+'\n'+m['reason']+'\nChanges in sequence frames\n'+json.dumps(b['snap'],ensure_ascii=False,indent=2))
+        reel.export_files(z,b,media)
+        z.writestr('Meeting.json',json.dumps(dict(b,sources=[m['name'] for m in media]),indent=2,ensure_ascii=False))
+        summary=[b['name'],b['result'],b['brief'],'APPROVED DIRECTION',b['rounds'][-1]['direction'],'V1',b['v1Reason'],'TEAM REVIEW',b['review']['summary'],'PROTECT',b['review']['protect']]
+        for n in b['review']['notes']:summary.append(f"V1 {n['at']}s · {n['priority']} · {n['edit']} — {n['why']}")
+        summary+=['REVISION',b['v2Reason'],*b['changes'],*[x['finding'] for x in b['checks']],'SELECTS']
+        for i,s in enumerate(b['selects']):summary.append(f"{i} · {media[s['id']]['name']} · {s['a']}–{s['b']}s · {s['label']}")
+        z.writestr('Handoff.txt','\n\n'.join(summary))
+    return output.getvalue()
