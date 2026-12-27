@@ -1,0 +1,20 @@
+name: Publish Cutroom
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    if: github.repository == 'alihisham91-hub/Cutroom'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate and package the release
+        run: python3 package_release.py
+      - name: Publish stable update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "Cutroom-${GITHUB_REF_NAME#v}.zip" --verify-tag --generate-notes --latest
