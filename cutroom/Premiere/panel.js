@@ -30,6 +30,7 @@ function field(a,k,label,init="",type="text"){
 }
 const choose=(a,k,t,opts)=>field(a,k,t,opts,"list"),check=(a,k,t,on=false)=>field(a,k,t,on,"check");
 function show(name){
+ currentPage=name;guideLabel();
  for(const n of Object.keys(pages)){pages[n].style.display=n===name?"block":"none";tabs[n].className=n===name?"active":""}
  if(name==="Deliver")motionUI();if(!mainTabs.includes(name))tabs.Workflow.className="active";
  $("workspace").scrollTop=0;
@@ -49,19 +50,33 @@ async function poll(){
  clearTimeout(timer);
  try{
   const s=await api("panel");$("status").textContent=s.status;
+  processing=!!s.busy;guideLabel();
   if(s.busy){if(waiting==="pipeline")discuss({discussion:s.meeting,rounds:s.rounds},true);if(!connected){connected=true;refreshMetrics()}timer=setTimeout(poll,1400);return}
   const next=await api("state");
   if(!connected||["scan","analyze","pipeline","choose"].includes(waiting)||next.shoot!==state.shoot){
    rows=clone(next.rows||[]);dirty=false;undo=null;editPage=sourcePage=0;
    if(next.shoot)controls.folder.value=next.shoot;
   }
-  const finished=waiting;state=next;connected=true;waiting="";render();motionUI();if((finished||"").startsWith("reference-")){chosen.clear();controls.refConsent.checked=false;await refreshRefs()}if(finished==="pipeline"&&state.production)show(state.runs&&state.runs.length>1?"Videos":"Team Room");refreshMetrics();
- }catch(e){note("Engine unavailable. "+e.message)}
+  const finished=waiting;state=next;connected=true;waiting="";
+  if(finished==="scan"&&!String(next.status).startsWith("Stopped")){
+   stage=2;chosen.clear();controls.refConsent.checked=controls.online.checked=false;
+   controls.trendTopic.value=whyType.textContent="";refList()
+  }
+  if(["scan","pipeline","analyze","choose"].includes(finished))reviewed=false;
+  render();motionUI();guideLabel();
+  if(finished==="reference-detect"&&state.suggestion&&!String(state.status).startsWith("Stopped")){
+   controls.trendTopic.value=state.suggestion.topic;controls.online.checked=false;
+   whyType.textContent=state.suggestion.count+" sample(s) · "+state.suggestion.why
+  }else if((finished||"").startsWith("reference-")&&!String(state.status).startsWith("Stopped")){
+   controls.refConsent.checked=false;controls.refFilter.value="";await refreshRefs();
+   if(currentPage==="References")$("workspace").scrollTop=consentHeading.offsetTop||0
+  }if(finished==="pipeline"&&state.production)show(state.runs&&state.runs.length>1?"Videos":"Team Room");refreshMetrics();
+ }catch(e){connected=false;processing=false;waiting="";guideLabel();note("Engine unavailable. "+e.message)}
 }
 async function job(route,data){
  if(waiting)throw Error("Wait for the current job or refresh.");
- waiting=route;
- try{await api(route,{...data,performance:value("performance")})}catch(e){waiting="";throw e}
+ waiting=route;guideLabel();
+ try{await api(route,{...data,performance:value("performance")})}catch(e){waiting="";guideLabel();throw e}
  if(route==="pipeline"){focusRole="";show("Team Room")}
  await poll()
 }
@@ -76,8 +91,8 @@ async function connect(){
   base="http://127.0.0.1:"+port+"/";
   const identity=await fetch(base+"cutroom-identity");
   const info=await identity.json();if(!identity.ok||info.id!=="com.cutroom.studio.windows")throw Error("Unexpected local service. No pairing key sent.");
-  if(info.version!=="2.7.0")throw Error("Panel 2.7.0 requires engine 2.7.0. Found "+info.version);
-  $("status").textContent="Matched engine 2.7.0 · "+port;
+  if(info.version!=="2.7.1")throw Error("Panel 2.7.1 requires engine 2.7.1. Found "+info.version);
+  $("status").textContent="Matched engine 2.7.1 · "+port;
   const session=entries.find(f=>f.name==="session.txt");
   if(!session)throw Error("Pairing file missing. Reinstall Cutroom.");
   key=(await session.read()).trim();
@@ -106,7 +121,7 @@ async function save(name,data,binary=false){
 }
 async function pick(k,folder=true){
  const f=folder?await fs.getFolder():await fs.getFileForOpening();
- if(f){controls[k].value=f.nativePath;if(k==="assets")controls.rights.checked=false}
+ if(f){controls[k].value=f.nativePath;if(k==="assets")controls.rights.checked=false;if(k==="folder")guideLabel()}
 }
 function inspect(a,obj){
  if(obj==null)return;
@@ -127,12 +142,12 @@ function details(a,label,obj){
 }
 btn($("bar"),"Refresh",poll);btn($("bar"),"Stop",async()=>{await api("stop");note("Stop requested after the current task.")});
 const E=pages.Engine,M=pages.Media,B=pages.Brief,S=pages.Sound,T=pages.Edit,R=pages.Review,D=pages.Deliver;
-title(E,"01   /   Local engine · Cutroom 2.7.0");
+title(E,"01   /   Local engine · Cutroom 2.7.1");
 let bar=line(E);btn(bar,"Start engine",launch,true);btn(bar,"Connect",connect);
 p(E,"Automatic startup enabled. If blocked, run Start.cmd from %LOCALAPPDATA%/Cutroom and connect.","muted");
 btn(E,"Shut down engine",async()=>{
  if(dirty)throw Error("Save selects before shutting down.");
- await api("shutdown");clearTimeout(timer);connected=false;token="";waiting="";
+ await api("shutdown");clearTimeout(timer);connected=false;token="";waiting="";guideLabel();
  $("status").textContent="Engine stopped. Click Start engine to resume."
 });
 p(E,"Save the handoff first. Shutting down clears engine session results.","muted");
@@ -197,7 +212,7 @@ p(E,"Auto prefers Background during PC use. After 90 idle seconds, spare capacit
 choose(E,"local","Local vision",["auto",...[2,4,8,32].map(n=>"qwen3-vl:"+n+"b-instruct")]);
 choose(E,"speech","Optional local speech",[["","Off"],["ar","Arabic"],["en","English"],["auto","Detect language"]]);
 choose(E,"cloud","Antigravity model",["gemini-3.8-flash-medium","gemini-4-hydrogen-medium","gemini-4-neon-medium","gemini-helium-medium","gemini-4-argon-medium"]);
-check(E,"personal","Pro modes · I verified personal login, credits off and no paid billing.");
+const modeHeading=title(E,"Pro usage");check(E,"personal","Pro modes · I verified personal login, credits off and no paid billing.");
 const specs=el(E,"div"),profile=el(E,"div");
 btn(E,"Detect PC",async()=>{hw=await api("hardware",{performance:value("performance")});clear(specs);p(specs,(hw.cpu||hw.system)+" · "+hw.ram+" GiB");for(const g of hw.cards)p(specs,g.name+" · "+(g.free==null?"Unknown":g.free)+" GiB free");p(specs,hw.online?"Recommended · "+(hw.recommended||"Low memory")+" "+(hw.download||""):"Start Ollama and rescan.");details(specs,"Hardware details",hw)});
 btn(E,"Download recommended model",()=>{if(!hw||!hw.recommended)throw Error("Detect PC first.");return job("install",{model:hw.recommended})});
@@ -213,7 +228,7 @@ function privacy(){
 controls.mode.addEventListener("change",privacy);
 const test=approve(E);btn(E,"Test with synthetic video",()=>ai("verify",test));
 title(M,"02   /   Source footage");
-field(M,"folder","Shoot folder");bar=line(M);btn(bar,"Browse",()=>pick("folder"));btn(bar,"Scan folder",()=>{if(!value("folder"))throw Error("Choose footage first.");replaceCheck();return job("scan",{folder:value("folder")})},true);
+field(M,"folder","Shoot folder").addEventListener("input",guideLabel);bar=line(M);btn(bar,"Browse",()=>pick("folder"));btn(bar,"Scan folder",()=>{if(!value("folder"))throw Error("Choose footage first.");replaceCheck();return job("scan",{folder:value("folder")})},true);
 p(M,"Scanning replaces the working cut and previous team results. Save first.","muted");
 field(M,"search","Filter sources").addEventListener("input",()=>{sourcePage=0;sources()});
 const library=el(M,"div");
@@ -280,9 +295,9 @@ async function ai(route,key,extra={}){
 }
 function paged(a,items,page,go,draw){
  const count=Math.ceil(items.length/8);page=Math.max(0,Math.min(page,count-1));
- const r=line(a);p(r,items.length+" items"+(count>1?" · "+(page+1)+"/"+count:""));
+ const r=line(a);p(r,items.length?"Showing "+(page*8+1)+"–"+Math.min(page*8+8,items.length)+" of "+items.length+(count>1?"  ·  Page "+(page+1)+" of "+count:""):"No items");
  if(page)btn(r,"Previous",()=>go(page-1));
- if(page+1<count)btn(r,"Next",()=>go(page+1));
+ if(page+1<count)btn(r,"Next page",()=>go(page+1));
  items.slice(page*8,page*8+8).forEach((x,i)=>draw(card(a),x,i+page*8))
 }
 async function monitor(data,path){
@@ -291,7 +306,7 @@ async function monitor(data,path){
  note("Loaded in Source Monitor. Press Play to audition.")
 }
 function sources(){
- clear(library);details(library,"Scan issues",state.issues);
+ clear(library);p(library,state.media.length+" sources scanned · filtering and pages only change this list.","muted");details(library,"Scan issues",state.issues);
  paged(library,state.media.filter(m=>m.name.toLowerCase().includes(value("search").toLowerCase())),sourcePage,n=>{sourcePage=n;sources()},(c,m)=>{
   p(c,m.name);p(c,m.seconds.toFixed(2)+" s · "+(m.displayW||m.w)+" × "+(m.displayH||m.h)+" · "+m.fps+" fps "+m.note,"muted");
   const r=line(c);btn(r,"Monitor",()=>monitor(null,m.path));btn(r,"Add to edit",()=>{change(()=>rows.push({id:m.id,a:0,b:m.seconds,label:m.name}));note("Added · "+rows.length+" clips")})
@@ -315,12 +330,12 @@ function change(fn){if(waiting)throw Error("Editing resumes after processing.");
 function assembly(){if(!rows.length)throw Error("Add clips in Media or run an edit first.");return {rows,name:value("name")||"Working cut"}}
 async function saveEdit(){
  const d=projectData();
- if(route!=="verify"&&chosen.size){
+ if(chosen.size){
   if(!yes("refConsent")||chosen.size>8)throw Error("Review and approve up to eight examples in References.");
   d.references=Array.from(chosen);d.referenceApproval=true
  }d.rows=rows.map(x=>({...x,path:state.media[x.id].path}));
  const file=await fs.getFileForSaving("Selects.json",{types:["json"]});
- if(file){await file.write(JSON.stringify(d,null,2));dirty=false;note("Saved "+file.name)}
+ if(file){await file.write(JSON.stringify(d,null,2));dirty=false;guideLabel();note("Saved "+file.name)}
 }
 async function loadEdit(){
  replaceCheck();
@@ -336,6 +351,7 @@ async function loadEdit(){
  note("Loaded working cut. Team outputs remain tied to the original run.")
 }
 function edit(){
+ guideLabel();
  clear(timeline);const b=state.production;
  if(b&&b.versions)for(const [v,cut] of Object.entries(b.versions))btn(timeline,"Load "+v,()=>{editPage=0;change(()=>rows=clone(cut))});
  title(timeline,rows.reduce((n,x)=>n+x.b-x.a,0).toFixed(2)+" s"+(dirty?"  ·  Unsaved":""));
@@ -587,27 +603,68 @@ const L=pages.References;
 let refs=[],chosen=new Set(),refPage=0;
 title(L,"Reference library");
 p(L,"Profiles stay on this PC. Hybrid shares selected notes, timing statistics and template descriptions with Google. Review them before use. Selection resets on panel reload.","muted");
-field(L,"refPath","A finished edit or extracted template folder");
+const setup=line(L);
+btn(setup,"Set up sound",()=>{stage=4;show("Sound")});
+btn(setup,"Continue without sound setup",()=>{stage=4;advance()});
+title(L,"Local photos & videos");
+let paths=[];
+field(L,"refPath","Local path or selected files").addEventListener("input",()=>{paths=[];selectedFiles.textContent="";controls.refRights.checked=false});
+const selectedFiles=p(L,"","muted");
 let refBar=line(L);
-btn(refBar,"Choose export",()=>pick("refPath",false));btn(refBar,"Template folder",()=>pick("refPath"));
+btn(refBar,"Add photos / videos",async()=>{
+ const picked=await fs.getFileForOpening({allowMultiple:true,types:["jpg","jpeg","png","webp","bmp","tif","tiff","mov","mp4","m4v","mkv","avi","mxf","webm"]});
+ if(!picked||picked.length===0)return;
+ paths=(Array.isArray(picked)?picked:[picked]).map(f=>f.nativePath);
+ controls.refRights.checked=false;controls.refPath.value=paths.length===1?paths[0]:paths.length+" files selected";
+ selectedFiles.textContent=paths.map(x=>x.split(/[\\/]/).pop()).join(" · ")
+},true);
+btn(refBar,"Template folder",async()=>{const f=await fs.getFolder();if(f){paths=[];selectedFiles.textContent="";controls.refRights.checked=false;controls.refPath.value=f.nativePath}});
 field(L,"refNotes","Style notes for this example","","long");
 check(L,"refRights","I have permission to analyze these files and trust the selected templates.");
 function authorized(){
  if(!yes("refRights"))throw Error("Confirm permission in References.");
 }
-btn(L,"Learn from export locally",()=>{authorized();return job("reference-learn",{path:value("refPath"),permission:true,rights:true,local:value("local"),notes:value("refNotes")})},true);
+btn(L,"Analyze files locally",()=>{authorized();return job("reference-learn",{paths,path:value("refPath"),permission:true,rights:true,local:value("local"),notes:value("refNotes")})},true);
 btn(L,"Learn timing from active sequence",async()=>{
  authorized();const map=await scanSequence();
  await api("reference-sequence",{name:map.sequence,clips:map.clips,notes:value("refNotes")});await refreshRefs();note("Saved clip timing statistics.");
 });
 btn(L,"Index AEP + MOGRT folder",()=>{authorized();return job("reference-scan",{path:value("refPath"),rights:true})});
+title(L,"Video direction · optional");
+p(L,"Start with your own video type or sample up to five clips locally. Edit the suggestion before searching.","muted");
+btn(L,"Suggest type from footage",()=>{
+ if(!state.media.length)throw Error("Scan your shoot in Media first.");
+ return job("reference-detect",{permission:true,local:value("local")})
+});
+const whyType=p(L,"","muted");
+field(L,"trendTopic","Video type + platform · any genre or language");
+btn(L,"Add direction to brief",()=>{
+ if(!value("trendTopic"))throw Error("Enter a video type.");
+ controls.focus.value=(value("focus")+"\nVideo type and format · "+value("trendTopic")).trim();
+ note("Added to Brief. Recheck any existing story plan.")
+});
+choose(L,"market","News edition",[["global","US · English"],["egypt","Egypt · Arabic"]]);
+choose(L,"days","Published within",[["30","30 days"],["7","7 days"],["90","90 days"]]);
+p(L,"Recent headlines inspire edit ideas. They do not measure social popularity. The team only uses profiles you review and approve.","muted");
+check(L,"online","Send these search words, date range and edition to Google News. No footage or brief.");
+for(const k of ["trendTopic","days","market"])controls[k].addEventListener(k==="trendTopic"?"input":"change",()=>controls.online.checked=false);
+btn(L,"Find recent ideas",()=>{
+ if(!yes("online")||!value("trendTopic"))throw Error("Review and authorize the search first.");
+ controls.online.checked=false;
+ return job("reference-trends",{permission:true,local:value("local"),online:true,topic:value("trendTopic"),days:value("days"),market:value("market")})
+},true);
+btn(L,"Search YouTube externally",()=>{
+ if(!value("trendTopic"))throw Error("Enter video search words.");
+ return uxp.shell.openExternal("https://www.youtube.com/results?search_query="+encodeURIComponent(value("trendTopic")),"Send the visible search terms to YouTube in your browser.")
+});
+const consentHeading=title(L,"Project selection · up to 8 profiles");
 btn(L,"Refresh library",()=>refreshRefs());
 btn(L,"Clear project selection",()=>{chosen.clear();controls.refConsent.checked=false;refList()});
 check(L,"refConsent","Use the checked profiles for this project. I reviewed the text and authorize sharing under the selected mode.");
 field(L,"refFilter","Filter by name, type or description").addEventListener("input",()=>{refPage=0;refList()});
 const shelf=el(L,"div");
 function refList(){
- clear(shelf);p(shelf,chosen.size+" selected · "+refs.length+" in library");
+ clear(shelf);guideLabel();if(state.referenceErrors?.length)details(shelf,"Skipped files",state.referenceErrors);p(shelf,chosen.size+" selected · "+refs.length+" in library");
  const filtered=refs.filter(x=>(x.name+" "+x.kind+" "+x.notes).toLowerCase().includes(value("refFilter").toLowerCase()));
  paged(shelf,filtered,refPage,n=>{refPage=n;refList()},(c,x)=>{
   const k="use"+x.id;
@@ -615,9 +672,16 @@ function refList(){
    if(yes(k))chosen.add(x.id);else chosen.delete(x.id);controls.refConsent.checked=false;refList()
   });
   if(x.path)p(c,x.path,"muted");
-  if(x.stats)details(c,"Timing and levels",x.stats);
+  if(x.links){
+   for(const link of x.links){
+    p(c,link.date+" · "+link.title);
+    if(/^https:\/\/news\.google\.com\/rss\/articles\//.test(link.url))btn(c,"Open "+link.source,()=>uxp.shell.openExternal(link.url,"Review the source in your browser."))
+   }
+   p(c,Date.now()>x.expires*1000?"Expired · search again":"Refresh by "+new Date(x.expires*1000).toLocaleDateString(),"warn")
+  }
+  if(x.stats&&Object.keys(x.stats).length)details(c,"Timing and levels",x.stats);
   if(x.samples)details(c,"Sample evidence",x.samples);
-  p(c,x.notes||"Add style, intended use and restrictions before selecting a template.","muted");
+  p(c,x.notes||(x.roles?"Review all eight role notes before use.":"Add style, intended use and restrictions before selecting a template."),"muted");
   const body=el(c,"div");
   btn(c,"Review / edit notes",()=>{
    clear(body);field(body,k+"note","Your directions",x.notes,"long");
@@ -632,7 +696,7 @@ function refList(){
 }
 async function refreshRefs(data={}){
  const rows=await api("references",data);if(!Array.isArray(rows))return;
- refs=rows;refPage=0;refList();motionUI()
+ refs=rows.slice().reverse();refPage=0;refList();motionUI()
 }
 function motionUI(){
  clear(motionBox);const b=state.production;
@@ -684,4 +748,61 @@ const motionBox=el(D,"div");
 btn(W,"Reference library",()=>show("References"));
 btn(D,"Select templates",()=>show("References"));
 
+let currentPage="Workflow",stage=2,reviewed=false,processing=false;
+const meter=line($("guide"));
+const bars=Array.from({length:6},()=>el(meter,"div",null,"tick"));
+const guide=btn($("guide"),"Next step",()=>advance(),true);
+function step(){
+ if(processing||waiting)return ["Working · "+(waiting==="pipeline"?"View team":"See progress"),waiting==="pipeline"?"Team Room":null];
+ if(!connected)return ["Connect engine","Engine"];
+ if(dirty)return ["Save selects","Edit"];
+ if(!state.media.length)return ["1/6   Choose & scan footage","Media"];
+ if(rows.length||(state.production&&state.production.selected)){
+  if(!reviewed&&currentPage!=="Review")return ["5/6   Review the cut","Review"];
+  return ["6/6   Import into Premiere","Deliver"];
+ }
+ if(!state.plan&&stage===2)return ["2/6   Set your brief","Brief"];
+ if(!state.plan&&stage===3&&currentPage!=="References")return ["3/6   References & sound","References"];
+ if(chosen.size&&!yes("refConsent"))return ["Review selected references","References",consentHeading];
+ if(value("mode")!=="local"&&!yes("personal"))return ["Check Pro settings","Engine",modeHeading];
+ return [state.plan?"4/6   Choose videos & run":"4/6   Plan your videos","Videos"];
+}
+function guideUpdate(){
+ const [label,page]=step();
+ guide.textContent=(waiting||processing?"":"NEXT   ")+label+"   ›";
+ guide.disabled=!page;
+}
+function advance(){
+ const [,page,anchor]=step();
+ if(!page)return;
+ if(page==="Brief"&&currentPage==="Brief"){stage=3;show("References");return}
+ if(currentPage==="References"&&stage===3&&page!=="References")stage=4;
+ if(page==="Edit"&&currentPage==="Edit")return saveEdit();
+ if(page==="Media"&&currentPage==="Media")return value("folder")?job("scan",{folder:value("folder")}):pick("folder");
+ if(page==="Engine"&&!connected&&currentPage==="Engine")return launch();
+ if(page==="Deliver")reviewed=true;
+ if(page==="Review")reviewed=true;
+ if(page==="Videos"&&currentPage==="Videos"&&yes(planOK)&&state.plan){$("workspace").scrollTop=ideas.offsetTop||0;note("Select stories, then click Run selected videos.");return}
+ show(page);
+ if(anchor)$("workspace").scrollTop=anchor.offsetTop||0;
+ if(page==="Videos"&&!state.plan)note("Authorize this action, then pick Auto or One video.");
+ if(page==="Videos"&&state.plan)note("Choose the stories below, authorize the run and click Run selected videos.");
+ if(page==="Media")note("Choose the shoot folder, then click Scan folder.");
+ if(page==="Engine"&&connected)note("Check the Pro confirmation or choose Local GPU.");
+}
+function guideLabel(){
+ guideUpdate();
+ const n=!connected?0:!state.media.length?1:dirty?5:rows.length||state.production?.selected?(reviewed||currentPage==="Review"||currentPage==="Deliver"?6:5):state.plan?4:stage;
+ bars.forEach((bar,i)=>bar.style.backgroundColor=i<n?"#8df2cd":"#444950");
+ if(waiting||processing||!connected)return;
+ if(!state.media.length&&currentPage==="Media")guide.textContent=value("folder")?"NEXT   1/6   Scan folder   ›":"NEXT   1/6   Choose shoot folder   ›";
+ if(currentPage==="Videos"&&step()[1]==="Videos")guide.textContent=yes(planOK)?(state.plan?"NEXT   Review stories   ›":"NEXT   Select a plan   ›"):"NEXT   Review AI permission   ›";
+ if(currentPage==="Deliver"&&step()[1]==="Deliver")guide.textContent="6/6   Choose import options   ›";
+ if(dirty||!state.media.length||state.plan||rows.length||state.production?.selected)return;
+ if(currentPage==="Brief"&&stage===2)guide.textContent="NEXT   3/6   References & sound   ›";
+}
+for(const k of ["personal","mode","refConsent",planOK])controls[k].addEventListener("change",guideLabel);
+btn(B,"Continue to references & sound",()=>{stage=3;show("References")},true);
+btn(S,"Continue to video plan",()=>{stage=4;advance()},true);
+btn(R,"Continue to handoff",()=>{reviewed=true;show("Deliver")},true);
 studio();privacy();show("Workflow");launch().catch(e=>{$("status").textContent="Engine offline";note(e.message)});

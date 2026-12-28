@@ -23,7 +23,7 @@ def scan(folder):
             m=probe(p);m['name']=str(p.relative_to(folder));m['id']=len(media)
             media.append(m)
         except (ValueError,KeyError,ZeroDivisionError,StopIteration) as e:issues.append(p.name+' — '+(str(e) or 'No usable footage'))
-    state.update(plan=None,_runs=[],runs=[],active=None,shoot=str(folder),mix=None,production=None,media=media,issues=issues,rows=[],status=f'{len(media)} sources ready · {len(issues)} skipped')
+    state.update(suggestion=None,plan=None,_runs=[],runs=[],active=None,shoot=str(folder),mix=None,production=None,media=media,issues=issues,rows=[],status=f'{len(media)} sources ready · {len(issues)} skipped')
 
 def proxy(m,a,d):
     w,h=preview_size(m)
@@ -131,11 +131,15 @@ def produce(data):
 def execute(route,data):
     state['status']='Checking inference mode and settings…'
     if route=='/reference-scan':return references.catalog(data,state,cancel)
-    if route=='/reference-learn':
+    if route in ('/reference-learn','/reference-detect','/reference-trends'):
         if not data.get('permission'):raise ValueError('Approve local analysis')
         engine=Engine(dict(data,mode='local',speech=''))
         engine.visual()
-        return references.analyze(data,state,engine,proxy,cancel)
+        if route=='/reference-detect':
+            state['suggestion']=None
+            return references.detect(data,state,engine,proxy,cancel)
+        if route=='/reference-trends':return references.trends(data,state,engine,cancel)
+        return references.learn_many(data,state,engine,proxy,cancel)
     if route!='/verify':
         references.attach(data)
         reel.configure(data)
@@ -187,7 +191,7 @@ def analyze(data,raw=False):
         if d<.1:continue
         if hasattr(key,'adapt'):key.adapt()
         model=key.name
-        state['status']=f'{model} · reviewing {n}/{len(jobs)} · '+m['name']
+        state['status']=f"Clip {m['id']+1} of {len(state['media'])} · segment {n} of {len(jobs)} · {model} · "+m['name']
         excerpts=[[round(x-a,3),round(y-a,3),t] for x,y,t in transcripts.get(m['id'],[]) if x<a+d and y>a]
         stamp=str(("coverage-rotation-261",excerpts,perf.fingerprint(m['path']),a,d,model,getattr(key,'settings',{}),brief,target,
                    perf.speech_config() if getattr(key,'lang','') else None))
@@ -379,7 +383,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=='/play':
                 m=state['media'][data['id']]
                 return self.reply(proxy(m,max(0,float(data['a'])),min(90,float(data['b'])-float(data['a']))),'video/mp4')
-            if self.path not in ['/reference-scan','/reference-learn','/plan','/scan','/analyze','/creative','/rough','/finish','/team','/pipeline','/verify']:return self.send_error(404)
+            if self.path not in ['/reference-scan','/reference-learn','/reference-detect','/reference-trends','/plan','/scan','/analyze','/creative','/rough','/finish','/team','/pipeline','/verify']:return self.send_error(404)
             if not lock.acquire(False):raise ValueError('Busy')
             cancel.clear();state.update(busy=True,status='Starting…')
             route=self.path
