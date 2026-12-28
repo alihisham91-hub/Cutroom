@@ -296,6 +296,56 @@ def work(job,request='auto'):
             state.pop('_started',None)
             state['busy']=False;lock.release()
 
+def analyze_companion(data):
+    if data.get('rights') is not True or data.get('permission') is not True:
+        raise ValueError('Approve local analysis of browser-captured frames first.')
+    ids=data.get('ids',[])
+    if not isinstance(ids,list) or not 1<=len(ids)<=8:raise ValueError('Select one to eight discovered videos.')
+    rows=companion.selected_rows(ids)
+    if len(rows)!=len(set(ids)):raise ValueError('Some selected references are no longer available. Refresh discovery.')
+    topic=str(data.get('topic','')).strip()[:120]
+    if not topic:raise ValueError('Enter the video category.')
+    engine=Engine(dict(data,mode='local',speech=''))
+    if engine.name not in verified:
+        engine.visual();verified.add(engine.name)
+    results=[]
+    for n,item in enumerate(rows,1):
+        if cancel.is_set():raise ValueError('Stopped by editor.')
+        frames=item.get('frames',[])
+        if len(frames)<3:
+            results.append(dict(id=item['id'],url=item['url'],status='Skipped',reason=item.get('watchIssue') or 'Fewer than three playable frames were captured.'))
+            continue
+        state['status']=f'Browser Video Analyst · preparing {n}/{len(rows)} · {item.get("source","")} '
+        with tempfile.TemporaryDirectory(prefix='Cutroom-browser-') as folder:
+            folder=Path(folder)
+            count=0
+            for i,frame in enumerate(frames[:8]):
+                if cancel.is_set():raise ValueError('Stopped by editor.')
+                raw=str(frame.get('image',''))
+                if not raw.startswith('data:image/jpeg;base64,'):continue
+                try:payload=base64.b64decode(raw.split(',',1)[1],validate=True)
+                except (ValueError,TypeError):continue
+                if len(payload)>320000:continue
+                (folder/f'frame-{count:02d}.jpg').write_bytes(payload);count+=1
+            if count<3:
+                results.append(dict(id=item['id'],url=item['url'],status='Skipped',reason='Not enough valid JPEG frames.'))
+                continue
+            video=folder/'browser-reference.mp4'
+            run('ffmpeg','-hide_banner','-loglevel','error','-nostdin','-y','-framerate','1','-i',str(folder/'frame-%02d.jpg'),
+                '-vf','scale=960:-2:force_divisible_by=2','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-r','1',str(video))
+            social=dict(id=item['id'],url=item['url'],source=item['source'],title=item.get('title',''),
+                        author=item.get('author',''),date=item.get('date',''),views=item.get('views',''))
+            state['social']={'topic':topic,'items':[social],'issues':[],'patterns':[],'provider':'browser'}
+            state['status']=f'Browser Video Analyst · analyzing {n}/{len(rows)} · {count} captured frames'
+            references.analyze(dict(path=str(video),rights=True,topic=topic,notes=str(data.get('notes',''))[:700],
+                                    post=item['id']),state,engine,proxy,cancel)
+            results.append(dict(id=item['id'],url=item['url'],profile=social.get('profile'),
+                                coverage=social.get('coverage'),status='Analyzed',frames=count))
+    state['companionAnalysis']=results
+    completed=sum(x['status']=='Analyzed' for x in results)
+    state['status']=f'Browser analysis complete · {completed}/{len(rows)} videos profiled locally'
+    return results
+
 def panel_status():
     b=state.get('production') or {};m=b.get('music') or {}
     msg=''
@@ -373,6 +423,11 @@ class Handler(BaseHTTPRequestHandler):
                 with lock:return self.reply(companion.status())
             if self.path=='/companion/screenshots':
                 with lock:return self.reply(companion.get_screenshots(data.get('ids',[])))
+            if self.path=='/companion-analyze':
+                if not lock.acquire(False):raise ValueError('Busy')
+                cancel.clear();state.update(busy=True,status='Starting browser video analysis…')
+                threading.Thread(target=work,args=(lambda:analyze_companion(data),data.get('performance')),daemon=True).start()
+                return self.reply({})
             if self.path=='/companion/save':
                 if not isinstance(data.get('ids'),list) or not data['ids'] or not str(data.get('notes','')).strip():raise ValueError('Select posts and add review notes.')
                 rows=companion.selected_rows(data['ids'])
