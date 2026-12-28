@@ -91,11 +91,22 @@ def ingest(data):
           "observation":str(row.get("observation",""))[:500],"watchIssue":str(row.get("watchIssue",""))[:220],
           "screenshot":image,"frames":frames})
     with _lock:
-        known={x["url"] for x in _results["items"]}
-        _results["items"].extend(x for x in clean if x["url"] not in known)
+        by_url={x["url"]:x for x in _results["items"]}
+        added=0
+        for row in clean:
+            previous=by_url.get(row["url"])
+            if previous:
+                for key in ("title","author","date","views","observation"):
+                    if row.get(key):previous[key]=row[key]
+                if row.get("screenshot"):previous["screenshot"]=row["screenshot"]
+                if row.get("frames"):previous["frames"]=row["frames"]
+                if row.get("watchIssue"):previous["watchIssue"]=row["watchIssue"]
+                elif row.get("frames"):previous["watchIssue"]=""
+            else:
+                _results["items"].append(row);by_url[row["url"]]=row;added+=1
         _results["updated"]=time.time()
         _results["status"]="discovered" if not _queue else "discovering"
-        return {"accepted":len(clean),"total":len(_results["items"])}
+        return {"accepted":len(clean),"added":added,"total":len(_results["items"])}
 
 def status():
     with _lock:
