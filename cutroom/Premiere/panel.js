@@ -40,38 +40,51 @@ for(const n of [...mainTabs,"Media","Brief","Sound","Edit","Review","Deliver"]){
  pages[n]=el($("workspace"),"div");tabs[n]=btn($("tabs"),n==="Engine"?"Settings":n,()=>{if(n==="Deliver")motionUI();if(n==="Team Room"){focusRole="";if(!waiting)discuss(state.production||{})}show(n)})
  if(!mainTabs.includes(n))tabs[n].style.display="none"
 }
+async function deadline(request,ms){
+ let clock;
+ try{return await Promise.race([request,new Promise((_,reject)=>{clock=setTimeout(()=>reject(Error("Response timed out. Check status before retrying.")),ms)})])}
+ finally{clearTimeout(clock)}
+}
 async function api(route,data={},binary=false){
  if(!token)throw Error("Connect in Settings first.");
- const r=await fetch(base+route,{method:"POST",headers:{"Content-Type":"application/json","X-Cut":token},body:JSON.stringify(data)});
+ const request=fetch(base+route,{method:"POST",headers:{"Content-Type":"application/json","X-Cut":token},body:JSON.stringify(data)});
+ const r=await deadline(request,["panel","state"].includes(route)?15000:120000);
  if(!r.ok){if(r.status===403)throw Error("Pairing rejected. Check the registered panel and engine pairing.");let err;try{err=(await r.json()).error}catch(_){}throw Error(err||"Engine request failed.")}
- return binary?r.arrayBuffer():r.json();
+ return deadline(binary?r.arrayBuffer():r.json(),binary?120000:30000);
 }
+let pollErrors=0;
 async function poll(){
  clearTimeout(timer);
  try{
-  const s=await api("panel");$("status").textContent=s.status;
+  const s=await api("panel");if(s.busy)pollErrors=0;$("status").textContent=(s.busy?(s.elapsed||0)+"s · ":"")+s.status;
   processing=!!s.busy;guideLabel();
   if(s.busy){if(waiting==="pipeline")discuss({discussion:s.meeting,rounds:s.rounds},true);if(!connected){connected=true;refreshMetrics()}timer=setTimeout(poll,1400);return}
   const next=await api("state");
-  if(!connected||["scan","analyze","pipeline","choose"].includes(waiting)||next.shoot!==state.shoot){
+  if((!connected&&!dirty)||["scan","analyze","pipeline","choose"].includes(waiting)||next.shoot!==state.shoot){
    rows=clone(next.rows||[]);dirty=false;undo=null;editPage=sourcePage=0;
    if(next.shoot)controls.folder.value=next.shoot;
   }
-  const finished=waiting;state=next;connected=true;waiting="";
+  pollErrors=0;const finished=waiting;state=next;connected=true;waiting="";
   if(finished==="scan"&&!String(next.status).startsWith("Stopped")){
    stage=2;chosen.clear();controls.refConsent.checked=controls.online.checked=false;
-   controls.trendTopic.value=whyType.textContent="";refList()
+   controls.trendTopic.value=whyType.textContent="";controls.posts.value="";refList();showResults()
   }
   if(["scan","pipeline","analyze","choose"].includes(finished))reviewed=false;
   render();motionUI();guideLabel();
   if(finished==="reference-detect"&&state.suggestion&&!String(state.status).startsWith("Stopped")){
-   controls.trendTopic.value=state.suggestion.topic;controls.online.checked=false;
-   whyType.textContent=state.suggestion.count+" sample(s) · "+state.suggestion.why
+   if(state.suggestion.topic)controls.trendTopic.value=state.suggestion.topic;controls.online.checked=false;
+   whyType.textContent=state.suggestion.count+" sample(s) · "+state.suggestion.why+" "+(state.suggestion.issues||[]).join(" · ")
   }else if((finished||"").startsWith("reference-")&&!String(state.status).startsWith("Stopped")){
    controls.refConsent.checked=false;controls.refFilter.value="";await refreshRefs();
-   if(currentPage==="References")$("workspace").scrollTop=consentHeading.offsetTop||0
+   if(currentPage==="References"){
+    if(finished==="reference-trends"){refShow(0);$("workspace").scrollTop=results.offsetTop||0}
+    else refShow(2)
+   }
   }if(finished==="pipeline"&&state.production)show(state.runs&&state.runs.length>1?"Videos":"Team Room");refreshMetrics();
- }catch(e){connected=false;processing=false;waiting="";guideLabel();note("Engine unavailable. "+e.message)}
+ }catch(e){
+  if(waiting&&++pollErrors<=3){note("Rechecking job status · "+pollErrors+"/3");timer=setTimeout(poll,1800*pollErrors);return}
+  connected=false;processing=false;waiting="";guideLabel();note("Cannot read status. Refresh before starting another job. "+e.message)
+ }
 }
 async function job(route,data){
  if(waiting)throw Error("Wait for the current job or refresh.");
@@ -85,7 +98,7 @@ async function identify(port){
  for(const host of ["localhost","127.0.0.1"]){
   const url="http://"+host+":"+port+"/";
   let response;
-  try{response=await fetch(url+"cutroom-identity",{redirect:"error"})}
+  try{response=await deadline(fetch(url+"cutroom-identity",{redirect:"error"}),4500)}
   catch(e){errors.push(host+" · "+String(e.message||e));continue}
   if(!response.ok||response.redirected)throw Error("Unexpected service on "+port+". No pairing key sent.");
   const info=await response.json();
@@ -107,8 +120,8 @@ async function connect(){
   if(!/^[0-9]{4,5}$/.test(port)||+port>65535||+port<1024)throw Error("Bad local port");
   if(port!=="47832")throw Error("Unexpected engine port. Check port.txt in both installations.");
   const info=await identify(port);
-  if(info.version!=="2.7.2")throw Error("Panel 2.7.2 requires engine 2.7.2. Found "+info.version);
-  $("status").textContent="Matched engine 2.7.2 · "+port;
+  if(info.version!=="2.8.0")throw Error("Panel 2.8.0 requires engine 2.8.0. Found "+info.version);
+  $("status").textContent="Matched engine 2.8.0 · "+port;
   const session=entries.find(f=>f.name==="session.txt");
   if(!session)throw Error("Pairing file missing. Reinstall Cutroom.");
   key=(await session.read()).trim();
@@ -156,9 +169,9 @@ function details(a,label,obj){
  const b=btn(box,"+ "+label,()=>{open=!open;clear(body);b.textContent=(open?"− ":"+ ")+label;if(open)inspect(body,obj)});
  const body=el(box,"div");
 }
-btn($("bar"),"Refresh",poll);btn($("bar"),"Stop",async()=>{await api("stop");note("Stop requested after the current task.")});
+btn($("bar"),"Refresh",poll);btn($("bar"),"Stop",async()=>{await api("stop");note("Stop requested. Waiting for cleanup.")});
 const E=pages.Engine,M=pages.Media,B=pages.Brief,S=pages.Sound,T=pages.Edit,R=pages.Review,D=pages.Deliver;
-title(E,"01   /   Local engine · Cutroom 2.7.2");
+title(E,"01   /   Local engine · Cutroom 2.8.0");
 let bar=line(E);btn(bar,"Start engine",launch,true);btn(bar,"Connect",connect);
 p(E,"Automatic startup enabled. If blocked, run Start.cmd from %LOCALAPPDATA%/Cutroom and connect.","muted");
 btn(E,"Shut down engine",async()=>{
@@ -326,7 +339,7 @@ async function monitor(data,path){
  note("Loaded in Source Monitor. Press Play to audition.")
 }
 function sources(){
- clear(library);p(library,state.media.length+" sources scanned · filtering and pages only change this list.","muted");details(library,"Scan issues",state.issues);
+ clear(library);if(state.logIssues?.length)details(library,"Analysis gaps",state.logIssues);p(library,state.media.length+" sources scanned · filtering and pages only change this list.","muted");details(library,"Scan issues",state.issues);
  paged(library,state.media.filter(m=>m.name.toLowerCase().includes(value("search").toLowerCase())),sourcePage,n=>{sourcePage=n;sources()},(c,m)=>{
   p(c,m.name);p(c,m.seconds.toFixed(2)+" s · "+(m.displayW||m.w)+" × "+(m.displayH||m.h)+" · "+m.fps+" fps "+m.note,"muted");
   const r=line(c);btn(r,"Monitor",()=>monitor(null,m.path));btn(r,"Add to edit",()=>{change(()=>rows.push({id:m.id,a:0,b:m.seconds,label:m.name}));note("Added · "+rows.length+" clips")})
@@ -571,7 +584,7 @@ function discuss(b={},live=false){
  if(!(b.discussion||[]).length)p(box,"Run the full team to see shot references, votes and review notes.");
  for(const x of (b.discussion||[]).filter(match)){
   const c=card(box);person(c,crew.findIndex(y=>y[1]===x.role),"Select "+x.shot);
-  p(c,x.view);const s=(b.selects||[])[x.shot];if(s)p(c,state.media[s.id].name+" · "+s.a+"–"+s.b+" s · "+s.label,"muted")
+  p(c,x.view);if(b.tools?.[x.role])details(c,"Tool evidence",b.tools[x.role]);const s=(b.selects||[])[x.shot];if(s)p(c,state.media[s.id].name+" · "+s.a+"–"+s.b+" s · "+s.label,"muted")
  }
  for(const r of b.rounds||[]){
   title(box,"Direction · "+r.votes.filter(x=>x.approve).length+"/8 approvals");p(box,r.direction);
@@ -583,7 +596,10 @@ function discuss(b={},live=false){
   const c=card(box);person(c,crew.findIndex(y=>y[1]===x.role),"Reply to "+x.to+" · "+x.ref);p(c,x.reply);p(c,x.recommendation,"muted");
   details(c,"Screening evidence",(review.board||[]).filter(o=>o.role===x.role||o.ref===x.ref))
  }
- if(b.result)p(box,b.result,"title");
+ if(b.result)p(box,b.result,b.partial?"warn":"title");
+ if(b.timing)p(box,b.timing.shots+" shots · "+b.timing.seconds+"s / "+b.timing.target+"s target");
+ if(b.comparison)details(box,"Reference pace vs actual cut",b.comparison);
+ if(b.samples)details(box,"Frame measurements",b.samples);
  details(box,"Revision checks",b.checks);
  for(const x of (b.cues||[]).filter(match)){title(box,x.role);p(box,x.plan);for(const item of x.items)p(card(box),item.start+"–"+item.end+" s · "+item.kind+" "+item.copy+" "+item.position+"\n"+item.action)}
  for(const x of b.warnings||[])p(box,x,"warn")
@@ -600,6 +616,7 @@ function studio(){
   const plan=(b.cues||[]).find(x=>x.role===role);
   person(c,i,"0"+(i+1)+"  ·  "+(vote?(vote.approve?"Direction approved":"Revision requested"):"Awaiting vote")+(plan?"  ·  "+plan.items.length+" cues":""));
   const extra=el(c,"div");extra.style.display="none";p(extra,how);
+  if(b.tools?.[role])details(extra,"Measured evidence",b.tools[role]);
   if(vote)p(extra,vote.reason,"muted");
   btn(extra,"View role notes",()=>{focusRole=role;discuss(b);show("Team Room")});
   const toggle=btn(c,"How it works",()=>{const open=extra.style.display==="none";extra.style.display=open?"block":"none";toggle.textContent=open?"Close":"How it works"})
@@ -626,11 +643,19 @@ p(L,"Profiles stay on this PC. Hybrid shares selected notes, timing statistics a
 const setup=line(L);
 btn(setup,"Set up sound",()=>{stage=4;show("Sound")});
 btn(setup,"Continue without sound setup",()=>{stage=4;advance()});
-title(L,"Local photos & videos");
+const navRef=line(L),socialBox=el(L,"div"),filesBox=el(L,"div"),profilesBox=el(L,"div");
+const refSections=[socialBox,filesBox,profilesBox];
+const refTabs=["Social video","Local files","Project profiles"].map((t,i)=>btn(navRef,t,()=>refShow(i)));
+function refShow(i){
+ refSections.forEach((section,n)=>{section.style.display=n===i?"block":"none";refTabs[n].className=n===i?"active":""});
+ $("workspace").scrollTop=0
+}
+refShow(0);
+title(filesBox,"Local photos & videos");
 let paths=[];
-field(L,"refPath","Local path or selected files").addEventListener("input",()=>{paths=[];selectedFiles.textContent="";controls.refRights.checked=false});
-const selectedFiles=p(L,"","muted");
-let refBar=line(L);
+field(filesBox,"refPath","Local path or selected files").addEventListener("input",()=>{paths=[];selectedFiles.textContent="";controls.refRights.checked=false});
+const selectedFiles=p(filesBox,"","muted");
+let refBar=line(filesBox);
 btn(refBar,"Add photos / videos",async()=>{
  const picked=await fs.getFileForOpening({allowMultiple:true,types:["jpg","jpeg","png","webp","bmp","tif","tiff","mov","mp4","m4v","mkv","avi","mxf","webm"]});
  if(!picked||picked.length===0)return;
@@ -639,50 +664,125 @@ btn(refBar,"Add photos / videos",async()=>{
  selectedFiles.textContent=paths.map(x=>x.split(/[\\/]/).pop()).join(" · ")
 },true);
 btn(refBar,"Template folder",async()=>{const f=await fs.getFolder();if(f){paths=[];selectedFiles.textContent="";controls.refRights.checked=false;controls.refPath.value=f.nativePath}});
-field(L,"refNotes","Style notes for this example","","long");
-check(L,"refRights","I have permission to analyze these files and trust the selected templates.");
+field(filesBox,"refNotes","Style notes for this example","","long");
+check(filesBox,"refRights","I have permission to analyze these files and trust the selected templates.");
 function authorized(){
  if(!yes("refRights"))throw Error("Confirm permission in References.");
 }
-btn(L,"Analyze files locally",()=>{authorized();return job("reference-learn",{paths,path:value("refPath"),permission:true,rights:true,local:value("local"),notes:value("refNotes")})},true);
-btn(L,"Learn timing from active sequence",async()=>{
+btn(filesBox,"Analyze files locally",()=>{authorized();return job("reference-learn",{paths,topic:value("trendTopic"),path:value("refPath"),permission:true,rights:true,local:value("local"),notes:value("refNotes")})},true);
+btn(filesBox,"Learn timing from active sequence",async()=>{
  authorized();const map=await scanSequence();
  await api("reference-sequence",{name:map.sequence,clips:map.clips,notes:value("refNotes")});await refreshRefs();note("Saved clip timing statistics.");
 });
-btn(L,"Index AEP + MOGRT folder",()=>{authorized();return job("reference-scan",{path:value("refPath"),rights:true})});
-title(L,"Video direction · optional");
-p(L,"Start with your own video type or sample up to five clips locally. Edit the suggestion before searching.","muted");
-btn(L,"Suggest type from footage",()=>{
+btn(filesBox,"Index AEP + MOGRT folder",()=>{authorized();return job("reference-scan",{path:value("refPath"),rights:true})});
+title(socialBox,"Video direction · optional");
+p(socialBox,"Start with your own video type or sample up to five clips locally. Edit the suggestion before searching.","muted");
+btn(socialBox,"Suggest type from footage",()=>{
  if(!state.media.length)throw Error("Scan your shoot in Media first.");
  return job("reference-detect",{permission:true,local:value("local")})
 });
-const whyType=p(L,"","muted");
-field(L,"trendTopic","Video type + platform · any genre or language");
-btn(L,"Add direction to brief",()=>{
+const whyType=p(socialBox,"","muted");
+field(socialBox,"trendTopic","Video type + platform · any genre or language");
+btn(socialBox,"Add direction to brief",()=>{
  if(!value("trendTopic"))throw Error("Enter a video type.");
  controls.focus.value=(value("focus")+"\nVideo type and format · "+value("trendTopic")).trim();
  note("Added to Brief. Recheck any existing story plan.")
 });
-choose(L,"market","News edition",[["global","US · English"],["egypt","Egypt · Arabic"]]);
-choose(L,"days","Published within",[["30","30 days"],["7","7 days"],["90","90 days"]]);
-p(L,"Recent headlines inspire edit ideas. They do not measure social popularity. The team only uses profiles you review and approve.","muted");
-check(L,"online","Send these search words, date range and edition to Google News. No footage or brief.");
-for(const k of ["trendTopic","days","market"])controls[k].addEventListener(k==="trendTopic"?"input":"change",()=>controls.online.checked=false);
-btn(L,"Find recent ideas",()=>{
- if(!yes("online")||!value("trendTopic"))throw Error("Review and authorize the search first.");
- controls.online.checked=false;
- return job("reference-trends",{permission:true,local:value("local"),online:true,topic:value("trendTopic"),days:value("days"),market:value("market")})
+const research=card(socialBox);
+title(research,"Find real posts");
+choose(research,"market","Audience preference",[["egypt","Egypt · Arabic"],["global","Any region"]]);
+choose(research,"days","Date window",[["30","30 days"],["7","7 days"],["90","90 days"]]);
+const openWeb=(url,why)=>uxp.shell.openExternal(url,why);
+function queryTerms(){
+ if(!value("trendTopic"))throw Error("Enter your video type first.");
+ return encodeURIComponent(value("trendTopic"))
+}
+const shortcutsSocial=line(research);
+btn(shortcutsSocial,"TikTok videos",()=>openWeb("https://www.tiktok.com/search/video?q="+queryTerms(),"Search TikTok for this video type."));
+btn(shortcutsSocial,"TikTok trends",()=>openWeb("https://ads.tiktok.com/creative/creativeCenter/trends/video?period="+value("days")+(value("market")==="egypt"?"&countryCode=EG":""),"Open TikTok Creative Center to review the chart."));
+btn(shortcutsSocial,"Instagram",()=>openWeb("https://www.instagram.com/explore/search/keyword/?q="+queryTerms(),"Search Instagram and choose Reels."));
+btn(shortcutsSocial,"Shorts",()=>openWeb("https://www.youtube.com/results?search_query="+queryTerms()+"%20%23shorts","Open YouTube search for this topic."));
+p(research,"Platform buttons open your browser. Paste the full post URLs here, one per line. Dates and counts you enter are unverified.","muted");
+field(research,"posts","URL   |   YYYY-MM-DD   |   views   |   your observation     (URL alone works)","","long");
+check(research,"online","Fetch public TikTok and YouTube descriptions for these links. Instagram links stay local.");
+btn(research,"Import posts",()=>{
+ if(!value("posts"))throw Error("Paste at least one full video URL.");
+ const online=yes("online");controls.online.checked=false;
+ return job("reference-trends",{provider:"links",posts:value("posts"),topic:value("trendTopic"),days:value("days"),online})
 },true);
-btn(L,"Search YouTube externally",()=>{
- if(!value("trendTopic"))throw Error("Enter video search words.");
- return uxp.shell.openExternal("https://www.youtube.com/results?search_query="+encodeURIComponent(value("trendTopic")),"Send the visible search terms to YouTube in your browser.")
+const yt=card(socialBox);
+title(yt,"YouTube search · optional");
+choose(yt,"duration","Candidates",[["short","Shorts candidates · #shorts under 4 min"],["any","Any length"],["medium","4–20 min"],["long","Over 20 min"]]);
+p(yt,"Uses YouTube Data API quota, separate from Gemini Pro. Results are popular recent matches, one per channel. Shorts classification and local popularity are unverified.","muted");
+const secret=field(yt,"ytKey","YouTube Data API key · cleared on search, or set CUTROOM_YOUTUBE_KEY");
+try{secret.type="password"}catch(_){secret.disabled=true}
+check(yt,"youtubeOK","Send this topic, date, market and duration to YouTube. No project media.");
+for(const k of ["trendTopic","days","market","duration","posts"])controls[k].addEventListener(["trendTopic","posts"].includes(k)?"input":"change",()=>{controls.online.checked=false;controls.youtubeOK.checked=false});
+btn(yt,"Find recent videos",()=>{
+ if(!yes("youtubeOK")||!value("trendTopic"))throw Error("Review the search and authorize YouTube.");
+ const apiKey=value("ytKey");secret.value="";controls.youtubeOK.checked=false;
+ return job("reference-trends",{provider:"youtube",apiKey,topic:value("trendTopic"),days:value("days"),market:value("market"),duration:value("duration"),online:true})
 });
-const consentHeading=title(L,"Project selection · up to 8 profiles");
-btn(L,"Refresh library",()=>refreshRefs());
-btn(L,"Clear project selection",()=>{chosen.clear();controls.refConsent.checked=false;refList()});
-check(L,"refConsent","Use the checked profiles for this project. I reviewed the text and authorize sharing under the selected mode.");
-field(L,"refFilter","Filter by name, type or description").addEventListener("input",()=>{refPage=0;refList()});
-const shelf=el(L,"div");
+const results=el(socialBox,"div");
+const safeSocial=url=>/^https:\/\/www\.(youtube\.com\/watch\?v=|instagram\.com\/(reels?|p)\/|tiktok\.com\/@)/.test(url);
+function showResults(){
+ clear(results);
+ const s=state.social;if(!s)return;
+ title(results,(s.topic||"Imported posts")+" · "+s.items.length+" matches");
+ for(const issue of s.issues)p(results,issue,"warn");
+ if(!s.items.length){p(results,"No matching posts. Open a platform above or try another search.","muted");return}
+ if(s.patterns.length)p(results,"Repeated tags · "+s.patterns.join("   "),"muted");
+ p(results,"Attach your authorized export for frame analysis. For a batch, name each file with its exact post ID. Review the matches before watching.","muted");
+ check(results,"watchRights","I can analyze these files locally and confirm the post matches.");
+ let matches=[];
+ const matchList=el(results,"div");
+ btn(results,"Match local videos by ID",async()=>{
+  const files=await fs.getFileForOpening({allowMultiple:true,types:videoTypes});if(!files)return;
+  matches=[];clear(matchList);controls.watchRights.checked=false;
+  for(const x of s.items){
+   const code=x.url.replace(/\/$/,"").split(/[\/=]/).pop();
+   const found=(Array.isArray(files)?files:[files]).filter(f=>f.name.replace(/\.[^.]*$/,"")===code);
+   if(found.length===1){matches.push({id:x.id,path:found[0].nativePath});p(matchList,x.source+" · "+found[0].name)}
+  }
+  p(matchList,matches.length+" matches. Use Attach video for unmatched posts.")
+ });
+ btn(results,"Analyze matched videos",()=>watch(matches),true);
+ function watch(items){
+  if(!items.length)throw Error("Match files first.");
+  if(!yes("watchRights"))throw Error("Confirm the file rights and post matches.");
+  const data={matches:items,paths:items.map(x=>x.path),rights:true,permission:true,local:value("local")};
+  controls.watchRights.checked=false;
+  return job("reference-learn",data)
+ }
+ for(const x of s.items){
+  const c=card(results);
+  const found=refs.find(r=>r.id===x.profile);
+  p(c,x.source+"   ·   "+(found?"Frames analyzed":x.title?"Metadata only":"Link only"),found?"title":"agent");
+  p(c,[x.author,x.date||"Date unknown",x.views!=null?x.views+" views":"",x.duration||""].filter(Boolean).join(" · "),"muted");
+  if(x.title||x.observation)p(c,x.title||x.observation);
+  if(found){p(c,x.coverage,"muted");details(c,"Timed observations",found.samples);btn(c,"Review profile",()=>{controls.refFilter.value=found.name;refPage=0;refList();refShow(2)})}
+  const r=line(c);
+  if(safeSocial(x.url))btn(r,"Open post",()=>openWeb(x.url,"View this reference on its original platform."));
+  btn(r,"Attach video",async()=>{
+    if(!yes("watchRights"))throw Error("Confirm permission above first.");
+    let f=await fs.getFileForOpening({types:videoTypes});if(Array.isArray(f))f=f[0];
+    if(f)return watch([{id:x.id,path:f.nativePath}])
+  });
+  check(c,"post"+x.id,"Use my written observations for this link")
+ }
+ field(results,"socialNotes","Manual notes only · what to adapt after viewing","","long");
+ btn(results,"Save written notes",async()=>{
+  const ids=s.items.filter(x=>yes("post"+x.id)).map(x=>x.id);
+  await api("social-save",{ids,notes:value("socialNotes")});await refreshRefs();refShow(2)
+ })
+}
+const videoTypes=["mov","mp4","m4v","webm","mxf","mkv","avi"];
+const consentHeading=title(profilesBox,"Project selection · up to 8 profiles");
+btn(profilesBox,"Refresh library",()=>refreshRefs());
+btn(profilesBox,"Clear project selection",()=>{chosen.clear();controls.refConsent.checked=false;refList()});
+check(profilesBox,"refConsent","Use the checked profiles for this project. I reviewed the text and authorize sharing under the selected mode.");
+field(profilesBox,"refFilter","Filter by name, type or description").addEventListener("input",()=>{refPage=0;refList()});
+const shelf=el(profilesBox,"div");
 function refList(){
  clear(shelf);guideLabel();if(state.referenceErrors?.length)details(shelf,"Skipped files",state.referenceErrors);p(shelf,chosen.size+" selected · "+refs.length+" in library");
  const filtered=refs.filter(x=>(x.name+" "+x.kind+" "+x.notes).toLowerCase().includes(value("refFilter").toLowerCase()));
@@ -695,10 +795,17 @@ function refList(){
   if(x.links){
    for(const link of x.links){
     p(c,link.date+" · "+link.title);
-    if(/^https:\/\/news\.google\.com\/rss\/articles\//.test(link.url))btn(c,"Open "+link.source,()=>uxp.shell.openExternal(link.url,"Review the source in your browser."))
+    if(safeSocial(link.url))btn(c,"Open "+link.source,()=>uxp.shell.openExternal(link.url,"Review the source in your browser."))
    }
-   p(c,Date.now()>x.expires*1000?"Expired · search again":"Refresh by "+new Date(x.expires*1000).toLocaleDateString(),"warn")
+   if(x.expires)p(c,Date.now()>x.expires*1000?"Expired · search again":"Refresh by "+new Date(x.expires*1000).toLocaleDateString(),"warn")
   }
+  if(x.stats?.analyzedWindows)p(c,"Frames analyzed · "+x.stats.analyzedWindows+"/"+x.stats.plannedWindows+" windows · "+x.stats.coverage,"title");
+  if(x.stats?.analyzedWindows&&x.stats.approximateIntervals){
+   p(c,"Median scene interval "+x.stats.approximateIntervals.medianSeconds+"s · "+x.stats.changesInFirst3+" changes in first 3s","muted");
+   if(x.stats.audioSample)p(c,"Estimated audio pulse · "+x.stats.audioSample.pulseBPM+" (may include speech)","muted")
+  }
+  if(x.kind==="social")p(c,"Written notes only. No frames examined.","muted");
+  if(x.kind==="trend")p(c,"Retired headline profile. Remove or replace with video evidence.","warn");
   if(x.stats&&Object.keys(x.stats).length)details(c,"Timing and levels",x.stats);
   if(x.samples)details(c,"Sample evidence",x.samples);
   p(c,x.notes||(x.roles?"Review all eight role notes before use.":"Add style, intended use and restrictions before selecting a template."),"muted");
@@ -716,7 +823,7 @@ function refList(){
 }
 async function refreshRefs(data={}){
  const rows=await api("references",data);if(!Array.isArray(rows))return;
- refs=rows.slice().reverse();refPage=0;refList();motionUI()
+ refs=rows.slice().reverse();refPage=0;refList();showResults();motionUI()
 }
 function motionUI(){
  clear(motionBox);const b=state.production;
@@ -804,6 +911,7 @@ function advance(){
  if(page==="Review")reviewed=true;
  if(page==="Videos"&&currentPage==="Videos"&&yes(planOK)&&state.plan){$("workspace").scrollTop=ideas.offsetTop||0;note("Select stories, then click Run selected videos.");return}
  show(page);
+ if(anchor===consentHeading)refShow(2);
  if(anchor)$("workspace").scrollTop=anchor.offsetTop||0;
  if(page==="Videos"&&!state.plan)note("Authorize this action, then pick Auto or One video.");
  if(page==="Videos"&&state.plan)note("Choose the stories below, authorize the run and click Run selected videos.");

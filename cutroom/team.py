@@ -12,6 +12,68 @@ ROLES={
  'Motion Graphics Designer':'Design restrained After Effects accents, typography, callouts and animated diagrams matched to meaning. Reserve the face and subtitle area. Respect Egyptian Arabic RTL, numbers and English brand names.',
  'Colorist':'Compare adjacent shots for apparent exposure, white balance, skin and product consistency. Propose a reference shot, Lumetri checks, waveform, RGB parade or vectorscope verification on originals. No fabricated measurements, LUTs or slider values.'
 }
+def checked(fn,fields,stage,cancel,local,verify=None):
+    """Repair malformed local replies once. Never invent a vote or retry a billed request."""
+    for attempt in range(2):
+        check(cancel)
+        try:
+            obj=fn('' if not attempt else '\nYour last JSON failed validation. Return the requested JSON only. Check bounds and required fields: '+', '.join(fields))
+            if not isinstance(obj,dict):raise ValueError('Expected a JSON object')
+            for field,kind in fields.items():
+                val=obj.get(field)
+                if kind is int and isinstance(val,str) and val.isdecimal():val=obj[field]=int(val)
+                if kind is bool and isinstance(val,str) and val.lower() in ('true','false'):val=obj[field]=val.lower()=='true'
+                if type(val)!=kind or (kind is str and not val.strip()):raise ValueError('Invalid field '+field)
+            if verify:verify(obj)
+            check(cancel)
+            return obj
+        except (KeyError,TypeError,IndexError,ValueError) as exc:
+            check(cancel)
+            detail=('Missing '+str(exc)) if isinstance(exc,KeyError) else str(exc)
+            if any(x in detail.lower() for x in ('timed out','timeout','quota','denied','ollama','context full','gpu','stopped','credentials','permission','unavailable')):raise
+            if not local or attempt:raise ValueError(stage+' · '+detail[:170]+'. Check the saved progress and retry this step.') from None
+
+def sample_tools(pool,media,data,cancel,state):
+    """Collect reproducible measurements on a bounded spread of logged shots."""
+    import statistics
+    from timeline import run,canvas
+    from reel import audio_stats
+    ids=sorted({round(i*(len(pool)-1)/11) for i in range(12)})
+    samples=[];warnings=[];similar=[];previous=[];aud=[]
+    for i,k in enumerate(ids):
+        check(cancel)
+        state['status']=f'Inspecting frames and sound · {i+1}/{len(ids)}'
+        s=pool[k];m=media[s['id']];duration=s['b']-s['a']
+        try:
+            t=s['a']+duration*.42
+            raw=run('ffmpeg','-nostdin','-v','error','-ss',str(t),'-i',m['path'],'-map','0:V:0','-frames:v','1','-vf','scale=48:32','-pix_fmt','rgb24','-f','rawvideo','pipe:1')
+            if len(raw)!=48*32*3:raise ValueError('No frame')
+            rgb=[round(statistics.mean(raw[j::3])) for j in range(3)]
+            y=[(raw[j]*54+raw[j+1]*183+raw[j+2]*19)//256 for j in range(0,len(raw),3)]
+            def detail(band):return round(statistics.mean(abs(b-a) for n,(a,b) in enumerate(zip(band,band[1:]),1) if n%48),1)
+            for other,frame in previous:
+                if sum(abs(a-b) for a,b in zip(frame,y))/len(y)<5:similar.append([other,k])
+            previous.append((k,y))
+            samples.append(dict(shot=k,sourceSeconds=round(t,2),meanRGB=rgb,lumaSD=round(statistics.pstdev(y),1),
+                edgeTopBottom=[detail(y[:384]),detail(y[-384:])]))
+            aud.extend(audio_stats(media,[dict(s,shot=k)]))
+        except (ValueError,KeyError,OSError,TypeError) as exc:
+            check(cancel);warnings.append(f'Sample {k} · {str(exc)[:80]}')
+    lengths=[round(x['b']-x['a'],3) for x in pool]
+    geometry=canvas(media[pool[0]['id']])
+    scope='Sampled shot IDs only. '
+    sources=len(set(x['id'] for x in pool))
+    tools=[
+      dict(coverage=[sources,len(media)],selects=len(pool),similarFrames=similar[:12],limit=scope+'Similar luma is not proof of a duplicate.'),
+      dict(targetSeconds=int(data['target']),availableBeforeOverlap=round(sum(lengths),2),references=len(data.get('references',[])),openingCandidates=[k for k in ids if lengths[k]>=1][:6],limit='Check the opening against the viewer and client objective.'),
+      dict(lockedDialogue=sum(bool(x.get('spoken')) for x in pool),sourceChanges=[i for i in range(1,len(pool)) if pool[i]['id']!=pool[i-1]['id']][:12],limit='Select order only. Check eye line, action and speech on playback.'),
+      dict(audio=aud,limit=scope+'Mean/peak dBFS and pauses, not LUFS. Protect speech.'),
+      dict(frameRates=sorted(set(str(media[s['id']]['fps']) for s in pool)),shortShots=[i for i,t in enumerate(lengths) if t<.5][:16],limit='Conform in frames. Do not split locked speech.'),
+      dict(medianSelectSeconds=round(statistics.median(lengths),2),targetSeconds=int(data['target']),longest=sorted(range(len(pool)),key=lengths.__getitem__,reverse=True)[:6],limit='Check actual cut length against the brief.'),
+      dict(canvas=[geometry['w'],geometry['h']],upperLowerDetail=[[x['shot'],*x['edgeTopBottom']] for x in samples],templates=list(data.get('templates',{})),limit=scope+'Lower edge energy suggests a quieter band. Verify faces and captions before placement.'),
+      dict(samples=[[x['shot'],x['meanRGB'],x['lumaSD']] for x in samples],limit=scope+'48x32 decoded mean RGB and luma deviation. Compare on original scopes. No automatic grade.')]
+    return dict(zip(ROLES,tools)),warnings,samples
+
 def clean(value):
     if not isinstance(value,str) or not value.strip():raise ValueError('Incomplete team response. Check partial notes.')
     return value.strip()
@@ -45,7 +107,19 @@ def team(data,state,ask,proxy,cancel):
     state['report']=report
     def call(prompt,video=None):
         check(cancel)
-        return ask(key,model,context+'\n'+prompt,video)
+        def validate(obj):
+            if video:
+                for role in ROLES:
+                    row=obj[role]
+                    if not 0<=float(row['at'])<end-start:raise ValueError('Outside screening window')
+                    clean(row['evidence']);clean(row['proposal'])
+            elif prompt.startswith('Chair the final'):
+                for row in obj['actions'][:5]:
+                    if row['ref'] not in {x['ref'] for x in board}:raise ValueError('Unknown review anchor')
+                    clean(row['edit']);clean(row['why']);clean(row['priority'])
+            elif obj['ref'] not in peers:raise ValueError('Use a peer reference')
+        fields={r:dict for r in ROLES} if video else dict(summary=str,protect=str,dissent=str,actions=list) if prompt.startswith('Chair the final') else dict(ref=str,reply=str,recommendation=str)
+        return checked(lambda extra:ask(key,model,context+'\n'+prompt+extra,video),fields,state['status'],cancel,getattr(key,'mode','')=='local' or (video is not None and getattr(key,'mode','')=='hybrid'),validate)
     window=key.review
     for start in range(0,math.ceil(duration-1e-6),window):
         check(cancel);end=min(duration,start+window)
@@ -62,10 +136,14 @@ JSON object keyed by exact role name, each value like {{"at":0.1,"evidence":"vis
             if not 0<=t<end-start:raise ValueError('Review timestamp outside excerpt. No decision made.')
             board.append(dict(ref='S'+str(len(board)+1),role=role,at=round(start+t,3),
                               evidence=clean(x['evidence']),proposal=clean(x['proposal'])))
-    record=json.dumps(board,ensure_ascii=False)
+    # Keep a representative spread for small local contexts. Preserve the full board for the editor.
+    n=len(board)//len(ROLES)
+    take=sorted({round((n-1)*i/3) for i in range(4)})
+    visible=[x for i,x in enumerate(board) if i//len(ROLES) in take]
+    record=json.dumps(visible,ensure_ascii=False)
     for i,(role,job) in enumerate(ROLES.items(),1):
         state['status']=f'Peer review {i}/{len(ROLES)} · '+role
-        peers=[x['ref'] for x in board if x['role']!=role]
+        peers=[x['ref'] for x in visible if x['role']!=role]
         reply=call(f"""You are the {role}. {job}
 Review the full screening board and any earlier peer responses. Name another role's observation by ref.
 Support, challenge or refine it with specific evidence. Respond to unresolved objections where relevant.

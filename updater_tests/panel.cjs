@@ -24,6 +24,10 @@ vm.runInNewContext(require("fs").readFileSync("Premiere/panel.js","utf8")+`
  await assert.rejects(connect(),/Unexpected/);assert.equal(token,"");
  fetch=original;await connect();
  assert.equal(value("mode"),"hybrid");
+ state.social={topic:"Tutorial",items:[{id:"post1",source:"Instagram",url:"https://www.instagram.com/reel/example/"}],issues:[],patterns:[]};
+ showResults();assert(controls.watchRights);assert(controls.postpost1);assert(safeSocial(state.social.items[0].url));
+ assert(!safeSocial("https://unrelated.invalid/reel/example"));refShow(2);assert.equal(profilesBox.style.display,"block");
+ state.social=null;showResults();
  change(()=>rows.push({a:0,b:2,id:0}));await importCut("working");assert.equal(imports.length,1);
  dirty=false;controls.personal.checked=true;controls[runOK].checked=true;controls.assets.value="music";controls.rights.checked=true;controls.first.checked=true;
  await ai("pipeline",runOK);assert(calls.find(([r])=>r==="pipeline")[1].mixOptions.musicFirst);assert(!yes(runOK));

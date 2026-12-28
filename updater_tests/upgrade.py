@@ -39,7 +39,7 @@ def upgrade(v,setup=False,fail=False):
         assert helper.exists()==(not setup or not fail)
 
 atomic=m.write_atomic
-for start in ['2.7.0','2.7.1']:
+for start in ['2.7.0','2.7.1','2.7.2']:
     with tempfile.TemporaryDirectory() as td:
         d=Path(td);r=d/'engine';panel=d/'registered';up=d/'updates';helper=up/'Apply.py'
         (r/'Premiere').mkdir(parents=True);panel.mkdir();up.mkdir()

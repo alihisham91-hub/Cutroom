@@ -2,7 +2,7 @@ import performance as perf
 """Only two inference transports: official agy process or a loopback Ollama instance."""
 import base64, hashlib, http.client, json, math, os, re, secrets, shutil, subprocess, tempfile
 from pathlib import Path
-from timeline import run
+from timeline import run,tool,job_context
 
 SETTINGS=Path.home()/'.gemini'/'antigravity-cli'/'settings.json'
 LOCAL={'qwen3-vl:4b-instruct','qwen3-vl:8b-instruct','qwen3-vl:2b-instruct','qwen3-vl:32b-instruct'}
@@ -26,10 +26,10 @@ def cli_guard():
     if not path:raise ValueError('Install the official Antigravity CLI and sign in with your personal Google account.')
     return path
 
-def cli(cmd,folder,stdin=b'',timeout=600):
-    env={k:v for k,v in os.environ.items() if not k.upper().startswith(('GOOGLE_','GEMINI_','VERTEX_','ANTIGRAVITY_','AGY_','CLOUDSDK_','OPENAI_','ANTHROPIC_'))}
+def cli(cmd,folder,stdin=b'',timeout=240):
+    env={k:v for k,v in os.environ.items() if not k.upper().startswith(('GOOGLE_','GEMINI_','VERTEX_','ANTIGRAVITY_','AGY_','CLOUDSDK_','OPENAI_','ANTHROPIC_','CUTROOM_YOUTUBE_'))}
     try:
-        p=subprocess.run([cli_guard(),*cmd],cwd=folder,env=env,input=stdin,capture_output=True,timeout=timeout)
+        p=tool([cli_guard(),*cmd],cwd=folder,env=env,input=stdin,timeout=timeout)
     except subprocess.TimeoutExpired:raise ValueError('CLI timeout. Check /usage. No paid retry.') from None
     err=p.stderr.decode(errors='replace')
     if p.returncode or re.search('permission denied|soft.denied|quota exhausted|rate limit exceeded',err,re.I):
@@ -62,7 +62,19 @@ def antigravity(model,prompt,video):
         return parse(result.get('structured_output') or result.get('response'))
 
 def ollama(route,data=None):
-    c=http.client.HTTPConnection('127.0.0.1',11434,timeout=900)
+    import threading,socket,time
+    limit=1800 if route=='pull' else 180 if route in ('chat','generate') and (data or {}).get('keep_alive')!=0 else 20
+    c=http.client.HTTPConnection('127.0.0.1',11434,timeout=limit)
+    end=threading.Event();stop=getattr(job_context,'stop',None)
+    def monitor():
+        deadline=time.monotonic()+limit
+        while not end.wait(.4):
+            if time.monotonic()>=deadline or (stop and stop.is_set()):
+                try:
+                    if c.sock:c.sock.shutdown(socket.SHUT_RDWR)
+                except OSError:pass
+                return
+    threading.Thread(target=monitor,daemon=True).start()
     try:
         c.request('GET' if data is None else 'POST','/api/'+route,None if data is None else json.dumps(data).encode(),{'Content-Type':'application/json'})
         r=c.getresponse()
@@ -73,8 +85,9 @@ def ollama(route,data=None):
             detail=' '.join(detail.split())[:280] or 'See local Ollama server log.'
             raise ValueError(f'Ollama {route} HTTP {r.status}: {detail}')
         return json.loads(r.read())
+    except TimeoutError:raise ValueError('Ollama '+route+' timed out. Try a smaller local model.') from None
     except OSError:raise ValueError('Start local Ollama on 127.0.0.1:11434 and check GPU support.') from None
-    finally:c.close()
+    finally:end.set();c.close()
 
 def local_guard(model):
     if model not in LOCAL:raise ValueError('Choose a supported local vision model.')

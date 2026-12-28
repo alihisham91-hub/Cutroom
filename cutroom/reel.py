@@ -96,7 +96,7 @@ def finish(book,data,media,call):
     motion=book['motion']=data.get('motion') or {}
     allowed=[x.strip() for x in motion.get('approved','').splitlines() if x.strip()]
     evidence=json.dumps(points,ensure_ascii=False)
-    book['cues']=[];book['warnings']=[]
+    book['cues']=[];book.setdefault('warnings',[])
     for role,task,kinds in [
         ('Music & Sound Designer','Plan an original or client-cleared music bed, mood, pace, entries, exits, intentional silence, dialogue ducking and motivated effects. Do not supply melodies, lyrics or existing tracks. No claims of hearing an unprovided mix.',('music','sfx','dialogue','silence')),
         ('Motion Graphics Designer','Plan selective editable After Effects callouts, lower thirds or emphasis. Use exact supported words, short copy, safe placement away from eyes and captions, and quiet holds. Keep Egyptian phrasing and code switches. No fabricated numbers or claims. Avoid redundant text.',('title','callout','emphasis'))]:
@@ -112,7 +112,11 @@ Recommended timeline: {evidence}
 Other finishing notes: {json.dumps(book['cues'],ensure_ascii=False)}""")
             plan={'role':role,'plan':str(obj['plan']),'items':[]}
             for x in obj['cues'][:10]:
-                a,b=float(x['start']),float(x['end'])
+                try:
+                    a,b=float(x['start']),float(x['end'])
+                    if not isinstance(x.get('action'),str) or not x.get('kind'):raise ValueError()
+                except (ValueError,KeyError,TypeError,AttributeError):
+                    book['warnings'].append(role+' · incomplete cue skipped');continue
                 if x['kind'] not in kinds or not 0<=a<b<=points[-1]['end']+.02 or b-a<.12:
                     book['warnings'].append(role+' · invalid cue skipped');continue
                 copy=x['copy'].strip() if isinstance(x.get('copy'),str) else ''
@@ -137,7 +141,7 @@ def export_files(z,b,media):
     if captions:z.writestr('Dialogue.srt','\n'.join(captions).encode('utf-8-sig'))
     if b.get('coverage'):
         z.writestr('Script-check.txt','\n\n'.join(f"{r['flag']} · {srt_time(r['start'])}\n{r['line']}\n→ {r['spoken']}" for r in b['coverage']).encode('utf-8-sig'))
-    graphics=[];lines=['Recommended '+b['selected']+' · sequence time from zero',*b.get('warnings',[])]
+    graphics=[];lines=[('Unreviewed ' if b.get('partial') else 'Recommended ')+b['selected']+' · sequence time from zero',*b.get('warnings',[])]
     for plan in b.get('cues',[]):
         lines.extend(['',plan['role'],plan['plan']])
         for c in plan['items']:
@@ -157,7 +161,8 @@ def audio_stats(media,cut):
         m=media[s['id']]
         if not m['ch']:out.append([s['shot'],'no audio']);continue
         from performance import threads
-        p=subprocess.run(['ffmpeg','-threads',str(threads()),'-nostdin','-hide_banner','-ss',str(s['a']),'-t',str(s['b']-s['a']),'-i',m['path'],'-map','0:a:0','-vn','-af','silencedetect=n=-38dB:d=0.35,volumedetect','-f','null','-'],capture_output=True)
+        from timeline import tool
+        p=tool(['ffmpeg','-threads',str(threads()),'-nostdin','-hide_banner','-ss',str(s['a']),'-t',str(s['b']-s['a']),'-i',m['path'],'-map','0:a:0','-vn','-af','silencedetect=n=-38dB:d=0.35,volumedetect','-f','null','-'],timeout=60)
         logs=p.stderr.decode(errors='replace')
         values=dict(re.findall(r'(mean_volume|max_volume):\s*(-?[\d.]+) dB',logs))
         pauses=re.findall(r'silence_duration:\s*([0-9.]+)',logs)

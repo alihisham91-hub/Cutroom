@@ -3,6 +3,29 @@ from pathlib import Path
 from fractions import Fraction
 import xml.etree.ElementTree as ET
 
+# Bind cancellation to the current job only. The HTTP server and updater remain usable.
+import threading,time
+job_context=threading.local()
+
+def tool(args,timeout=120,input=None,**kwargs):
+    stop=getattr(job_context,'stop',None)
+    deadline=time.monotonic()+timeout
+    if stop and stop.is_set():raise ValueError('Stopped by editor')
+    with subprocess.Popen(args,stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
+                          stdout=subprocess.PIPE,stderr=subprocess.PIPE,**kwargs) as proc:
+        try:
+            while True:
+                if stop and stop.is_set():raise ValueError('Stopped by editor')
+                remaining=deadline-time.monotonic()
+                if remaining<=0:raise ValueError(Path(args[0]).name+' timed out after '+str(timeout)+'s')
+                try:
+                    out,err=proc.communicate(input,timeout=min(remaining,1))
+                    return subprocess.CompletedProcess(args,proc.returncode,out,err)
+                except subprocess.TimeoutExpired:input=None
+        except BaseException:
+            if proc.poll() is None:proc.kill()
+            raise
+
 def run(*args):
     if args[0]=='ffmpeg':
         from performance import threads
@@ -11,7 +34,7 @@ def run(*args):
         for i in reversed([i for i,v in enumerate(args) if v=='-i']):
             args[i:i]=['-threads',n]
         args[-1:-1]=['-threads',n]
-    p=subprocess.run(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+    p=tool(args,timeout=40 if args[0]=="ffprobe" else 240)
     if p.returncode: raise ValueError(p.stderr.decode(errors='replace')[-500:] or 'Media command failed')
     return p.stdout
 
