@@ -76,12 +76,12 @@ def ingest(data):
         if image and (not image.startswith("data:image/jpeg;base64,") or len(image)>1800000):image=""
         frames=[]
         total=0
-        for frame in row.get("frames",[])[:8] if isinstance(row.get("frames",[]),list) else []:
+        for frame in row.get("frames",[])[:24] if isinstance(row.get("frames",[]),list) else []:
             if not isinstance(frame,dict):continue
             data=str(frame.get("image",""))
-            if not data.startswith("data:image/jpeg;base64,") or len(data)>420000:continue
+            if not data.startswith("data:image/jpeg;base64,") or len(data)>180000:continue
             total+=len(data)
-            if total>2600000:break
+            if total>3800000:break
             try:stamp=max(0,min(3600,float(frame.get("time",0))))
             except (TypeError,ValueError):stamp=0
             frames.append({"time":stamp,"image":data})
