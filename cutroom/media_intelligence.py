@@ -144,7 +144,7 @@ def inspect(path,start=0,duration=None,cancel=None,detail="standard"):
         finally:
             if cap is not None:cap.release()
     else:warnings.append("Tesseract not installed; typography OCR skipped.")
-    return {"duration":round(duration,3),"sampleRate":round(fps,3),"temporalSamples":len(frames),
+    return {"duration":round(duration,3),"sampleRate":round(fps,3),"temporalSamples":len(stamps),"decodedFrames":len(frames),
       "sceneChanges":cuts,"sceneChangeCount":len(cuts),"blackIntervals":black,"opticalFlow":motion,
       "motionSummary":_summarize_motion(motion),"onScreenText":ocr,"toolCapabilities":capabilities(),
       "warnings":warnings+fade_reasons,"limit":"Temporal samples are measurements and estimates, not a frame-perfect semantic video model."}
