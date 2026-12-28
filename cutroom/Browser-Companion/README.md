@@ -4,8 +4,8 @@
 1. Update Cutroom to 3.0.1 and fully restart Premiere Pro.
 2. In Microsoft Edge, open `edge://extensions`.
 3. Turn on **Developer mode**.
-4. Choose **Load unpacked** and select the `Browser-Companion` folder at the root of the extracted Cutroom 3.0 release ZIP.
-5. Pin **Cutroom Browser Companion** to the Edge toolbar.
+4. Choose **Load unpacked** and select `%LOCALAPPDATA%\\Cutroom\\Browser-Companion` (the updater-managed folder).
+5. Pin **Cutroom Browser Companion** to the Edge toolbar. After future Cutroom updates, return here and click **Reload** for the extension.
 6. In Premiere, open Cutroom > References > Social video > Browser Companion and click **Pair browser extension**.
 7. Open the extension popup, enter the six-digit one-time code, and pair.
 8. Keep Edge open, signed in, and allow the video tab to remain visible during playback sampling. Enter the video category in Cutroom and start discovery.
