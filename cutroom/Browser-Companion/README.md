@@ -13,7 +13,7 @@
 ## What it does
 - Opens searches in your existing Edge profile for Instagram, TikTok and YouTube Shorts.
 - Reads post links and visible page text from the search results DOM.
-- Opens individual discovered posts, attempts muted playback, and captures up to eight timed viewport frames per video while the Edge tab remains active.
+- Opens individual discovered posts, attempts muted playback, and captures up to 24 timestamped viewport frames per video while the Edge tab remains active. Frames are downscaled before sending to the local engine.
 - Sends the frames and post metadata to the local Cutroom engine for local vision analysis. No social video file is downloaded.
 - Lets you select posts in Premiere, run local visual analysis, and save approved references into the local library.
 
