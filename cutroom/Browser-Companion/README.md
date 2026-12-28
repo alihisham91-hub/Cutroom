@@ -1,14 +1,14 @@
 # Cutroom 3.0 Browser Companion
 
-## Install the browser companion
+## Install the browser companion (Microsoft Edge)
 1. Update Cutroom to 3.0.0 and fully restart Premiere Pro.
-2. In Chrome, open `chrome://extensions`.
-3. Enable **Developer mode**.
-4. Choose **Load unpacked** and select the `Browser-Companion` folder extracted from the Cutroom 3.0 release ZIP.
-5. Pin **Cutroom Browser Companion** to the toolbar.
+2. In Microsoft Edge, open `edge://extensions`.
+3. Turn on **Developer mode**.
+4. Choose **Load unpacked** and select the `Browser-Companion` folder at the root of the extracted Cutroom 3.0 release ZIP.
+5. Pin **Cutroom Browser Companion** to the Edge toolbar.
 6. In Premiere, open Cutroom > References > Social video > Browser Companion and click **Pair browser extension**.
 7. Open the extension popup, enter the six-digit one-time code, and pair.
-8. Keep Chrome open and signed in to the social platforms. Enter the video category in Cutroom and start discovery.
+8. Keep Edge open and signed in to the social platforms. Enter the video category in Cutroom and start discovery.
 
 ## What it does
 - Opens searches in your existing Chrome profile for Instagram, TikTok and YouTube Shorts.
@@ -25,6 +25,6 @@
 - Respect platform terms, creator rights and client confidentiality. Only use material you are authorized to reference.
 
 ## Troubleshooting
-- If the extension says Cutroom is unreachable, start the local engine from Premiere and pair again.
+- If the extension says Cutroom is unreachable, start the local engine from Premiere and pair again. Edge is Chromium-based and supports this unpacked Manifest V3 extension.
 - If pairing expires, generate a new code in Premiere.
 - If a platform returns no results, confirm you are signed in, search manually once, then refresh discovery.
