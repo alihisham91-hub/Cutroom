@@ -100,7 +100,7 @@ def ingest(data):
 def status():
     with _lock:
         return {"status":_results["status"],"topic":_results.get("topic",""),
-          "items":[{k:v for k,v in x.items() if k!="screenshot"} for x in _results["items"]],
+          "items":[{k:v for k,v in x.items() if k not in ("screenshot","frames")} | {"hasFrames":bool(x.get("frames")),"frameCount":len(x.get("frames",[]))} for x in _results["items"]],
           "screenshots":sum(bool(x.get("screenshot")) for x in _results["items"]),"watched":sum(bool(x.get("frames")) for x in _results["items"]),"frames":sum(len(x.get("frames",[])) for x in _results["items"]),
           "issues":list(_results["issues"]),"queued":len(_queue),"updated":_results["updated"]}
 
