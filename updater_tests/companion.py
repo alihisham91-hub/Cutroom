@@ -16,8 +16,13 @@ class BrowserCompanionTests(unittest.TestCase):
             {"url":"https://evil.example/reel/ABC123/","title":"Rejected"}
         ]})
         self.assertEqual(result["accepted"],1)
-        rows=companion.selected_rows([companion.status()["items"][0]["id"]])
-        self.assertEqual(len(rows),1)\n        self.assertEqual(len(rows[0]["frames"]),1)
+        item_id=companion.status()["items"][0]["id"]
+        companion.ingest({"platform":"instagram","items":[
+            {"url":"https://www.instagram.com/reel/ABC123/","frames":[{"time":1.0,"image":"data:image/jpeg;base64,ZmFrZQ=="}]}
+        ]})
+        rows=companion.selected_rows([item_id])
+        self.assertEqual(len(rows),1)
+        self.assertEqual(len(rows[0]["frames"]),1)
         self.assertTrue(companion.revoke(session))
         self.assertFalse(companion.authorized(session))
 
