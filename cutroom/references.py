@@ -301,6 +301,14 @@ def analyze(d,state,engine,proxy,cancel):
         from media_intelligence import inspect
         state['status']='Analyzing dense temporal motion, transitions and on-screen typography'
         temporal=inspect(p,0,duration,cancel,'deep')
+        try:
+            import semantic_video
+            if semantic_video.capabilities()['objectDetection'] or semantic_video.capabilities()['actionRecognition']:
+                semantic=semantic_video.analyze(p,0,min(duration,24),cancel,48)
+                stats['semanticAnalysis']=semantic
+        except (ValueError,OSError,TypeError) as exc:
+            if cancel.is_set():raise ValueError('Stopped')
+            stats['semanticWarning']=str(exc)[:180]
         stats['temporalAnalysis']=dict(sampleRate=temporal['sampleRate'],temporalSamples=temporal['temporalSamples'],
           sceneChanges=temporal['sceneChanges'][:80],sceneChangeCount=temporal['sceneChangeCount'],
           blackIntervals=temporal['blackIntervals'][:30],motionSummary=temporal['motionSummary'],
@@ -408,6 +416,11 @@ def attach(d):
               sceneChanges=(temporal.get('sceneChanges') or [])[:16],blackIntervals=(temporal.get('blackIntervals') or [])[:8],
               motionSummary=temporal.get('motionSummary'),opticalFlow=(temporal.get('opticalFlow') or [])[:12],
               onScreenText=(temporal.get('onScreenText') or [])[:8])
+        semantic=stats.get('semanticAnalysis',{})
+        if semantic:
+            row['timing']['semantic']=dict(actions=semantic.get('actions',[]),
+              tracks=semantic.get('tracks',[])[:20],objects=semantic.get('objects',[])[:40],
+              limits=semantic.get('limits',''))
         profiles.append(row)
         examples.append(dict(kind=row['kind'],name=row['name'],notes=row['notes'],timing=row['timing']))
     if durations:
@@ -494,6 +507,16 @@ def learn_feedback(d,state,engine,cancel):
                  medianSceneInterval=round(statistics.median(intervals),3) if intervals else None,
                  firstTransition=metrics['sceneChanges'][0] if metrics['sceneChanges'] else None,
                  motion=metrics['motionSummary'],onScreenText=metrics['onScreenText'][:10])
+    semantic_current={}
+    try:
+        import semantic_video
+        if semantic_video.capabilities()['objectDetection'] or semantic_video.capabilities()['actionRecognition']:
+            semantic_current=semantic_video.analyze(p,0,min(metrics['duration'],24),cancel,48)
+    except (ValueError,OSError,TypeError) as exc:
+        if cancel.is_set():raise ValueError('Stopped')
+        semantic_current={'warning':str(exc)[:160]}
+    current['semantic']=dict(actions=semantic_current.get('actions',[]),tracks=semantic_current.get('tracks',[])[:20],
+                             objects=semantic_current.get('objects',[])[:40],warning=semantic_current.get('warning',''))
     examples=[]
     for key in ids:
         x=items[key];stats=x.get('stats',{})
