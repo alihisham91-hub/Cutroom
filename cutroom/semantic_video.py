@@ -116,7 +116,8 @@ def analyze(path,start,duration,cancel=None,max_frames=48):
                     if ok:frames.append(cv2.cvtColor(cv2.resize(frame,(224,224)),cv2.COLOR_BGR2RGB))
             finally:cap.release()
             if len(frames)>=8:
-                inputs=processor(list(frames),return_tensors="pt")
+                try:inputs=processor(videos=[frames],return_tensors="pt")
+                except (TypeError,ValueError):inputs=processor(list(frames),return_tensors="pt")
                 device=next(model.parameters()).device
                 inputs={k:v.to(device) for k,v in inputs.items()}
                 with torch.inference_mode():logits=model(**inputs).logits[0]
