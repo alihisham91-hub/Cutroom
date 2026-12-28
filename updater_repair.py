@@ -1,10 +1,10 @@
-"""One-time bridge for Cutroom 2.7.x installations whose updater has the old package allowlist."""
+"""One-time bridge for Cutroom 2.7.x installations with the legacy release allowlist."""
 import hashlib
 import importlib.util
 import json
 import os
 import shutil
-import subprocess
+import socket
 import sys
 import tempfile
 import urllib.request
@@ -19,7 +19,7 @@ LIMIT = 2 * 1024 * 1024
 
 
 def git_blob_sha(data):
-    header = b"blob " + str(len(data)).encode("ascii") + b"\\0"
+    header = b"blob " + str(len(data)).encode("ascii") + bytes([0])
     return hashlib.sha1(header + data).hexdigest()
 
 
@@ -60,23 +60,77 @@ def main():
     root = Path(local) / "Cutroom"
     safe_file(root)
     if not root.is_dir():
-        raise RuntimeError("Cutroom installation not found at " + str(root))
+        raise RuntimeError("Cutroom installation not found.")
     if not (root / "Premiere" / "manifest.json").is_file():
         raise RuntimeError("Cutroom installation is incomplete.")
     if not (root / ".runtime" / "Scripts" / "python.exe").is_file():
-        raise RuntimeError("Cutroom's bundled Python runtime is missing.")
+        raise RuntimeError("Cutroom bundled Python runtime is missing.")
     if not (root / "port.txt").is_file() or not (root / "pairing.key").is_file():
         raise RuntimeError("Cutroom connection files are missing. Nothing was changed.")
 
-    import socket
-    try:
-        port = int((root / "port.txt").read_text(encoding="ascii").strip())
-        if not 1024 <= port <= 65535:
-            raise ValueError()
-    except Exception:
-        raise RuntimeError("Cutroom port configuration is invalid. Nothing was changed.")
+    manifest = json.loads((root / "Premiere" / "manifest.json").read_text(encoding="utf-8-sig"))
+    current = manifest.get("version", "")
+    if current not in ("2.7.0", "2.7.1", "2.7.2") and not current.startswith("3.0."):
+        raise RuntimeError("Unsupported installed version: " + str(current))
+
+    port = int((root / "port.txt").read_text(encoding="ascii").strip())
+    if not 1024 <= port <= 65535:
+        raise RuntimeError("Cutroom port configuration is invalid.")
     with socket.socket() as probe:
         probe.settimeout(1)
         if probe.connect_ex(("127.0.0.1", port)) == 0:
             raise RuntimeError("Close the Cutroom background engine before running this repair.")
 
+    updater = root / "maintenance.py"
+    hashes_path = root / "installed-hashes.json"
+    safe_file(updater)
+    safe_file(hashes_path)
+    if not updater.is_file() or not hashes_path.is_file():
+        raise RuntimeError("Updater or installed file baseline is missing.")
+    hashes = json.loads(hashes_path.read_text(encoding="utf-8-sig"))
+    old_bytes = updater.read_bytes()
+    if hashlib.sha256(old_bytes).hexdigest() != hashes.get("maintenance.py"):
+        raise RuntimeError("maintenance.py differs from its recorded installation baseline. No changes made.")
+
+    print("Downloading the pinned Cutroom updater...", flush=True)
+    request = urllib.request.Request(SOURCE, headers={"User-Agent": "Cutroom-Updater-Repair"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        new_bytes = response.read(LIMIT + 1)
+    if len(new_bytes) > LIMIT or git_blob_sha(new_bytes) != EXPECTED_GIT_BLOB:
+        raise RuntimeError("Downloaded updater failed its pinned GitHub integrity check.")
+    compile(new_bytes, str(updater), "exec")
+    if new_bytes == old_bytes:
+        print("The current updater is already installed. No changes needed.", flush=True)
+        return
+
+    hashes["maintenance.py"] = hashlib.sha256(new_bytes).hexdigest()
+    new_hashes = (json.dumps(hashes, sort_keys=True, separators=(",", ":")) + chr(10)).encode("utf-8")
+    backup = root / ("updater-repair-backup-" + datetime.now().strftime("%Y%m%d-%H%M%S"))
+    backup.mkdir()
+    shutil.copy2(updater, backup / "maintenance.py")
+    shutil.copy2(hashes_path, backup / "installed-hashes.json")
+    print("Saved rollback copies in " + str(backup), flush=True)
+
+    try:
+        atomic_write(updater, new_bytes)
+        atomic_write(hashes_path, new_hashes)
+        spec = importlib.util.spec_from_file_location("cutroom_repaired_maintenance", updater)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.verify_local(root)
+    except Exception:
+        atomic_write(updater, old_bytes)
+        atomic_write(hashes_path, (backup / "installed-hashes.json").read_bytes())
+        raise
+
+    print("Updater repaired and local installation verified.", flush=True)
+    print("Your Premiere panel, footage, projects, pairing and credentials were not changed.", flush=True)
+    print("Reopen Cutroom, check for updates, then install the offered release.", flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as exc:
+        print("REPAIR STOPPED: " + str(exc), file=sys.stderr)
+        sys.exit(1)
