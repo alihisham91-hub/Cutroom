@@ -14,12 +14,12 @@
 - Opens searches in your existing Chrome profile for Instagram, TikTok and YouTube Shorts.
 - Reads post links and visible page text from the search results DOM.
 - Captures a viewport screenshot as supporting visual evidence when Chrome permits it.
-- Sends discovered post URLs, visible metadata and screenshots to the local Cutroom engine.
+- Sends discovered post URLs and visible metadata to the local Cutroom engine. One viewport screenshot per result page is captured and held in the current engine session; it is not yet fed into the editing agents.
 - Lets you select posts in Premiere and save their links and notes into the local reference library.
 
 ## Important limitations
 - This first companion release does **not** download or extract social-platform video files, bypass login, defeat DRM, or automate likes/follows.
-- A viewport screenshot and page text are not equivalent to watching the complete video. View counts, upload dates and search ranking can be incomplete or unavailable.
+- The current agent workflow uses collected metadata and your review notes; it does not yet watch complete video playback or analyze the captured screenshots. A viewport screenshot and page text are not equivalent to watching the complete video. View counts, upload dates and search ranking can be incomplete or unavailable.
 - Platform layouts and anti-automation controls change. If a platform blocks or changes its results page, open and review the posts manually in the signed-in browser.
 - Discovery runs locally on loopback. The extension uses a short-lived one-time pairing code and a separate random session token. Disconnect it from the extension popup to revoke its token.
 - Respect platform terms, creator rights and client confidentiality. Only use material you are authorized to reference.
