@@ -283,7 +283,7 @@ btn(B,"Quick assembly",()=>ai("analyze",runOK));btn(B,"Pitch creative directions
 title(S,"04   /   Sound designer");
 check(S,"separateAudio","Optional: separate vocals and accompaniment with local Demucs during agent analysis.");
 p(S,"Requires Demucs and its model to be installed separately. It is never downloaded automatically. Up to three representative source segments are separated when enabled.","muted");
-btn(S,"Check advanced analysis tools",async()=>{const tools=await api("analysis-tools");note("Temporal video: "+tools.sceneDetection+" · Optical flow: "+(tools.opticalFlow?"available":"not installed")+" · OCR: "+(tools.ocr?"available":"not installed")+" · Demucs: "+(tools.audioSeparation?"available":"not installed")+" · Speech: "+tools.speechRecognition)});
+btn(S,"Check advanced analysis tools",async()=>{const tools=await api("analysis-tools");note("Temporal: "+tools.sceneDetection+" · Flow: "+(tools.opticalFlow?"ready":"not installed")+" · OCR: "+(tools.ocr?"ready":"not installed")+" · YOLO tracking: "+(tools.semantic?.objectTracking?"ready":"install local YOLO model")+" · Action recognition: "+(tools.semantic?.actionRecognition?"ready":"install local action model")+" · Demucs: "+(tools.audioSeparation?"ready":"not installed")+" · Speech: "+tools.speechRecognition+" · Models folder: "+(tools.semantic?.modelFolder||"Cutroom-Models"))});
 field(S,"assets","Local music and effects folder").addEventListener("input",()=>controls.rights.checked=false);btn(S,"Browse library",()=>pick("assets"));
 check(S,"rights","I have rights to use these assets for this project.");
 choose(S,"listener","Analysis",[["acoustic","Acoustic"],["clap","CLAP · requires installed listener"]]);
