@@ -107,25 +107,31 @@ def analyze(path,start,duration,cancel=None,max_frames=48):
             processor=AutoVideoProcessor.from_pretrained(folder,local_files_only=True)
             model=AutoModelForVideoClassification.from_pretrained(folder,local_files_only=True).eval()
             if torch.cuda.is_available():model=model.to("cuda")
-            sample_stamps=[min(duration-.02,(i+.5)*duration/16) for i in range(16)]
-            frames=[]
+            window=4.0
+            starts=[min(max(0,duration-.1),i*window) for i in range(max(1,int(math.ceil(duration/window))))]
             cap=cv2.VideoCapture(str(p))
             try:
-                for t in sample_stamps:
-                    _check(cancel);cap.set(cv2.CAP_PROP_POS_MSEC,(start+t)*1000);ok,frame=cap.read()
-                    if ok:frames.append(cv2.cvtColor(cv2.resize(frame,(224,224)),cv2.COLOR_BGR2RGB))
+                for window_start in starts[:12]:
+                    _check(cancel)
+                    window_end=min(duration,window_start+window)
+                    stamps=[min(window_end-.02,window_start+(i+.5)*(window_end-window_start)/16) for i in range(16)]
+                    frames=[]
+                    for t in stamps:
+                        _check(cancel);cap.set(cv2.CAP_PROP_POS_MSEC,(start+t)*1000);ok,frame=cap.read()
+                        if ok:frames.append(cv2.cvtColor(cv2.resize(frame,(224,224)),cv2.COLOR_BGR2RGB))
+                    if len(frames)<8:continue
+                    try:inputs=processor(videos=[frames],return_tensors="pt")
+                    except (TypeError,ValueError):inputs=processor(list(frames),return_tensors="pt")
+                    device=next(model.parameters()).device
+                    inputs={k:v.to(device) for k,v in inputs.items()}
+                    with torch.inference_mode():logits=model(**inputs).logits[0]
+                    probs=torch.softmax(logits,dim=-1);top=torch.topk(probs,min(3,len(probs)))
+                    labels=model.config.id2label
+                    for value,idx in zip(top.values.cpu(),top.indices.cpu()):
+                        actions.append({"label":str(labels.get(int(idx),int(idx))),
+                          "confidence":round(float(value),4),"start":round(start+window_start,3),
+                          "end":round(start+window_end,3),"scope":"four-second clip-level action prediction"})
             finally:cap.release()
-            if len(frames)>=8:
-                try:inputs=processor(videos=[frames],return_tensors="pt")
-                except (TypeError,ValueError):inputs=processor(list(frames),return_tensors="pt")
-                device=next(model.parameters()).device
-                inputs={k:v.to(device) for k,v in inputs.items()}
-                with torch.inference_mode():logits=model(**inputs).logits[0]
-                probs=torch.softmax(logits,dim=-1)
-                top=torch.topk(probs,min(5,len(probs)))
-                labels=model.config.id2label
-                actions=[{"label":str(labels.get(int(i),int(i))),"confidence":round(float(v),4)}
-                         for v,i in zip(top.values.cpu(),top.indices.cpu())]
         except Exception as exc:
             _check(cancel);actions=[{"status":"unavailable","reason":str(exc)[:180]}]
     return {"status":"analyzed" if observations or actions else "no model detections",
