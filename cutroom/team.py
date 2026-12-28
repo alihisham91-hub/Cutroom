@@ -51,10 +51,16 @@ def sample_tools(pool,media,data,cancel,state):
             rgb=[round(statistics.mean(raw[j::3])) for j in range(3)]
             y=[(raw[j]*54+raw[j+1]*183+raw[j+2]*19)//256 for j in range(0,len(raw),3)]
             def detail(band):return round(statistics.mean(abs(b-a) for n,(a,b) in enumerate(zip(band,band[1:]),1) if n%48),1)
+            t2=min(s['b']-.01,t+max(.08,duration*.45))
+            raw2=run('ffmpeg','-nostdin','-v','error','-ss',str(t2),'-i',m['path'],'-map','0:V:0','-frames:v','1','-vf','scale=48:32','-pix_fmt','rgb24','-f','rawvideo','pipe:1') if t2>t+.02 else raw
+            y2=[(raw2[j]*54+raw2[j+1]*183+raw2[j+2]*19)//256 for j in range(0,len(raw2),3)] if len(raw2)==48*32*3 else y
+            delta=round(statistics.mean(abs(a-b) for a,b in zip(y,y2)),1)
             for other,frame in previous:
                 if sum(abs(a-b) for a,b in zip(frame,y))/len(y)<5:similar.append([other,k])
             previous.append((k,y))
-            samples.append(dict(shot=k,sourceSeconds=round(t,2),meanRGB=rgb,lumaSD=round(statistics.pstdev(y),1),
+            samples.append(dict(shot=k,sourceSeconds=round(t,2),meanRGB=rgb,meanLuma=round(statistics.mean(y),1),
+                lumaSD=round(statistics.pstdev(y),1),shadowPct=round(100*sum(v<16 for v in y)/len(y),1),
+                highlightPct=round(100*sum(v>240 for v in y)/len(y),1),sampledFrameDelta=delta,
                 edgeTopBottom=[detail(y[:384]),detail(y[-384:])]))
             aud.extend(audio_stats(media,[dict(s,shot=k)]))
         except (ValueError,KeyError,OSError,TypeError) as exc:
@@ -64,14 +70,14 @@ def sample_tools(pool,media,data,cancel,state):
     scope='Sampled shot IDs only. '
     sources=len(set(x['id'] for x in pool))
     tools=[
-      dict(coverage=[sources,len(media)],selects=len(pool),similarFrames=similar[:12],limit=scope+'Similar luma is not proof of a duplicate.'),
+      dict(coverage=[sources,len(media)],selects=len(pool),similarFrames=similar[:12],exposureOutliers=[[x['shot'],x['shadowPct'],x['highlightPct']] for x in samples if x['shadowPct']>35 or x['highlightPct']>25],limit=scope+'Similar luma is not proof of a duplicate. Shadow/highlight percentages are coarse 8-bit proxies, not exposure calibration.'),
       dict(targetSeconds=int(data['target']),availableBeforeOverlap=round(sum(lengths),2),references=len(data.get('references',[])),openingCandidates=[k for k in ids if lengths[k]>=1][:6],limit='Check the opening against the viewer and client objective.'),
-      dict(lockedDialogue=sum(bool(x.get('spoken')) for x in pool),sourceChanges=[i for i in range(1,len(pool)) if pool[i]['id']!=pool[i-1]['id']][:12],limit='Select order only. Check eye line, action and speech on playback.'),
+      dict(lockedDialogue=sum(bool(x.get('spoken')) for x in pool),spokenShotIds=[i for i,x in enumerate(pool) if x.get('spoken')][:24],sourceChanges=[i for i in range(1,len(pool)) if pool[i]['id']!=pool[i-1]['id']][:12],limit='Select order only. Check eye line, action and speech on playback.'),
       dict(audio=aud,limit=scope+'Mean/peak dBFS and pauses, not LUFS. Protect speech.'),
-      dict(frameRates=sorted(set(str(media[s['id']]['fps']) for s in pool)),shortShots=[i for i,t in enumerate(lengths) if t<.5][:16],limit='Conform in frames. Do not split locked speech.'),
+      dict(frameRates=sorted(set(str(media[s['id']]['fps']) for s in pool)),sampledMotionDelta=[[x['shot'],x['sampledFrameDelta']] for x in samples],shortShots=[i for i,t in enumerate(lengths) if t<.5][:16],limit='Conform in frames. Do not split locked speech.'),
       dict(medianSelectSeconds=round(statistics.median(lengths),2),targetSeconds=int(data['target']),longest=sorted(range(len(pool)),key=lengths.__getitem__,reverse=True)[:6],limit='Check actual cut length against the brief.'),
-      dict(canvas=[geometry['w'],geometry['h']],upperLowerDetail=[[x['shot'],*x['edgeTopBottom']] for x in samples],templates=list(data.get('templates',{})),limit=scope+'Lower edge energy suggests a quieter band. Verify faces and captions before placement.'),
-      dict(samples=[[x['shot'],x['meanRGB'],x['lumaSD']] for x in samples],limit=scope+'48x32 decoded mean RGB and luma deviation. Compare on original scopes. No automatic grade.')]
+      dict(canvas=[geometry['w'],geometry['h']],safeZoneProxyHints=[[x['shot'],x['edgeTopBottom']] for x in samples],upperLowerDetail=[[x['shot'],*x['edgeTopBottom']] for x in samples],templates=list(data.get('templates',{})),limit=scope+'Lower edge energy suggests a quieter band. Verify faces and captions before placement.'),
+      dict(samples=[[x['shot'],x['meanRGB'],x['meanLuma'],x['lumaSD'],x['shadowPct'],x['highlightPct']] for x in samples],limit=scope+'48x32 decoded mean RGB and luma deviation. Compare on original scopes. No automatic grade.')]
     return dict(zip(ROLES,tools)),warnings,samples
 
 def clean(value):
