@@ -90,3 +90,8 @@ def status():
 
 def get_screenshots(ids):
     with _lock:return [dict(x) for x in _results["items"] if x["id"] in ids and x.get("screenshot")]
+
+def selected_rows(ids):
+    with _lock:
+        wanted=set(ids if isinstance(ids,list) else [])
+        return [dict(x) for x in _results["items"] if x["id"] in wanted]
