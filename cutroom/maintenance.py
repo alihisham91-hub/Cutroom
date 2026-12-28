@@ -9,6 +9,7 @@ ID='com.cutroom.studio.windows'
 PANEL=['manifest.json','index.html','panel.js','Launch.cmd']
 FILES=['Premiere/'+s for s in PANEL]+[s+'.py' for s in 'app background bootstrap companion directors ears engines hardware maintenance pacing performance pipeline references reel sound team timeline'.split()]+['graphics.jsx']+['Browser-Companion/'+s for s in ('manifest.json','background.js','content.js','popup.html','popup.js','README.md')]
 LIMIT=8*1024*1024
+OPTIONAL_FILES={'companion.py','Browser-Companion/manifest.json','Browser-Companion/background.js','Browser-Companion/content.js','Browser-Companion/popup.html','Browser-Companion/popup.js','Browser-Companion/README.md'}
 def number(v):
     if not isinstance(v,str) or not re.fullmatch(r'(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})',v):raise ValueError('Invalid stable version')
     return tuple(map(int,v.split('.')))
@@ -112,7 +113,7 @@ def verify_local(root,setup=False):
         if not helper.is_file():raise ValueError('Run the Cutroom updater repair once.')
         if not helper.with_name('panel.json').is_file():raise ValueError('Missing protected panel baseline.')
     before=json.loads((root/'installed-hashes.json').read_bytes())
-    changed=[k for k in FILES if not matches(root/k,before.get(k),setup)]
+    changed=[k for k in FILES if not matches(root/k,before.get(k),setup) and not (k in OPTIONAL_FILES and k not in before and not (root/k).exists())]
     changed+=['Registered '+k for k in PANEL if not matches(dst/k,before.get('Premiere/'+k),setup)]
     if changed:raise ValueError('Local edits detected. Update stopped to preserve '+', '.join(changed[:5]))
     if endpoint(root)!=47832:raise ValueError('Unexpected engine port. Expected 47832.')
@@ -254,24 +255,34 @@ def apply_release(root,files,item,setup=False):
     if premiere():raise ValueError('Premiere reopened')
     if digest((root/'queued-update.zip').read_bytes())!=item['digest'].split(':')[1]:raise ValueError('Staged package changed')
     backup=Path(tempfile.mkdtemp(prefix='backup-update-',dir=root))
-    (backup/'Premiere').mkdir()
     names=FILES+['installed-hashes.json']
     payload=dict(files,**{'installed-hashes.json':json.dumps(baseline(files)).encode()})
-    for k in names:shutil.copy2(root/k,backup/k)
+    before={}
+    for k in names:
+        source=root/k
+        before[k]=source.read_bytes() if source.is_file() else None
+        if before[k] is not None:
+            saved=backup/k;saved.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(source,saved)
     log(root,'Local backup '+backup.name)
     with tempfile.TemporaryDirectory(dir=root) as td:
-        tmp=Path(td);(tmp/'Premiere').mkdir()
-        for k,b in payload.items():(tmp/k).write_bytes(b)
+        tmp=Path(td)
+        for k,b in payload.items():
+            staged=tmp/k;staged.parent.mkdir(parents=True,exist_ok=True);staged.write_bytes(b)
         changed=[]
         try:
             verify_local(root,setup)
             if premiere():raise ValueError('Premiere reopened')
             for k in names:
-                os.replace(tmp/k,root/k);changed.append(k)
-                if (root/k).read_bytes()!=payload[k]:raise ValueError('Write check failed for '+k)
+                target=root/k;target.parent.mkdir(parents=True,exist_ok=True)
+                os.replace(tmp/k,target);changed.append(k)
+                if target.read_bytes()!=payload[k]:raise ValueError('Write check failed for '+k)
             approve_panel(helper,item['digest'].split(':')[1],setup)
         except BaseException:
-            for k in reversed(changed):shutil.copy2(backup/k,root/k)
+            for k in reversed(changed):
+                target=root/k
+                if before[k] is None:target.unlink(missing_ok=True)
+                else:
+                    target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(backup/k,target)
             log(root,'Local files restored. Verify registered panel on next launch.')
             raise
 
