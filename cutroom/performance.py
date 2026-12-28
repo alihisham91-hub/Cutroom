@@ -154,7 +154,8 @@ def transcribe(path,lang,identity=None):
         with tempfile.TemporaryDirectory() as tmp:
             wav=Path(tmp,'speech.wav');out=Path(tmp,'words')
             run('ffmpeg','-v','error','-i',str(path),'-map','0:a:0','-ar','16000','-ac','1','-c:a','pcm_s16le',str(wav))
-            run(exe,*([] if gpu else ['-ng']),'-t',str(threads()),'-m',str(model),'-l',lang,'-f',str(wav),'-oj','-of',str(out))
+            language_args=[] if lang in ('','auto') else ['-l',lang]
+            run(exe,*([] if gpu else ['-ng']),'-t',str(threads()),'-m',str(model),*language_args,'-f',str(wav),'-oj','-of',str(out))
             words=json.loads(out.with_suffix('.json').read_text(encoding='utf-8-sig'))['transcription']
             rows=[[x['offsets']['from']/1000,x['offsets']['to']/1000,x['text']] for x in words if x['text'].strip()]
         tmp=target.with_suffix('.tmp')
