@@ -5,6 +5,9 @@ model directory at ~/Cutroom-Models/action-recognition (config + weights + proce
 """
 import os,math,json,tempfile,shutil
 from pathlib import Path
+_YOLO_MODEL=None
+_ACTION_MODEL=None
+_ACTION_PROCESSOR=None
 
 def model_root():
     return Path.home()/"Cutroom-Models"
@@ -44,10 +47,17 @@ def analyze(path,start,duration,cancel=None,max_frames=48):
     root=model_root();fps=min(2.0,max(.5,max_frames/max(.1,duration)))
     stamps=[min(duration-.02,i/fps) for i in range(max(1,int(math.ceil(duration*fps))))]
     observations=[];crops=[]
+    global _YOLO_MODEL
     yolo=None
     if caps["objectDetection"]:
-        from ultralytics import YOLO
-        yolo=YOLO(str(root/"yolo11n.pt"))
+        if _YOLO_MODEL is None:
+            from ultralytics import YOLO
+            _YOLO_MODEL=YOLO(str(root/"yolo11n.pt"))
+        yolo=_YOLO_MODEL
+        predictor=getattr(yolo,"predictor",None)
+        for tracker in getattr(predictor,"trackers",[]) or []:
+            try:tracker.reset()
+            except Exception:pass
     cap=cv2.VideoCapture(str(p))
     if not cap.isOpened():raise ValueError("OpenCV could not open semantic-analysis source.")
     try:
@@ -103,10 +113,13 @@ def analyze(path,start,duration,cancel=None,max_frames=48):
         try:
             import torch
             from transformers import AutoVideoProcessor,AutoModelForVideoClassification
+            global _ACTION_MODEL,_ACTION_PROCESSOR
             folder=str(root/"action-recognition")
-            processor=AutoVideoProcessor.from_pretrained(folder,local_files_only=True)
-            model=AutoModelForVideoClassification.from_pretrained(folder,local_files_only=True).eval()
-            if torch.cuda.is_available():model=model.to("cuda")
+            if _ACTION_MODEL is None or _ACTION_PROCESSOR is None:
+                _ACTION_PROCESSOR=AutoVideoProcessor.from_pretrained(folder,local_files_only=True)
+                _ACTION_MODEL=AutoModelForVideoClassification.from_pretrained(folder,local_files_only=True).eval()
+                if torch.cuda.is_available():_ACTION_MODEL=_ACTION_MODEL.to("cuda")
+            processor=_ACTION_PROCESSOR;model=_ACTION_MODEL
             window=4.0
             starts=[min(max(0,duration-.1),i*window) for i in range(max(1,int(math.ceil(duration/window))))]
             cap=cv2.VideoCapture(str(p))
