@@ -1,0 +1,151 @@
+"""Evidence-linked story graph for connected commercial analysis.
+
+The graph separates direct measurements, model predictions and editorial hypotheses.
+It does not claim to infer emotion as fact or guarantee identity across shots.
+"""
+import math
+
+def _safe(value,limit=180):
+    return str(value or "")[:limit]
+
+def _time(value):
+    try:
+        x=float(value)
+        return round(x,3) if math.isfinite(x) and x>=0 else None
+    except (TypeError,ValueError):return None
+
+def build(rows,temporal,semantic,speech=None,cross_shot=None):
+    """Map source-time evidence onto edit time and connect adjacent shots/events."""
+    speech=speech or [];cross_shot=cross_shot or []
+    temporal_by_shot={x.get("shot"):x for x in temporal if isinstance(x,dict)}
+    semantic_by_shot={x.get("shot"):x for x in semantic if isinstance(x,dict)}
+    nodes=[];edges=[];techniques=[];cursor=0.0;previous=None
+    for index,row in enumerate(rows):
+        start=_time(row.get("a")) or 0.0
+        end=_time(row.get("b"))
+        if end is None or end<=start:continue
+        duration=end-start;sequence_start=cursor;sequence_end=cursor+duration
+        source_id=row.get("id");source_name=_safe(row.get("source") or row.get("name") or ("Source "+str(source_id)))
+        temporal_row=temporal_by_shot.get(index,{})
+        analysis=temporal_row.get("analysis",{})
+        sem=semantic_by_shot.get(index,{})
+        shot_id="shot-"+str(index+1)
+        nodes.append({"id":shot_id,"type":"shot","sequenceStart":round(sequence_start,3),
+                      "sequenceEnd":round(sequence_end,3),"source":source_name,
+                      "sourceIn":start,"sourceOut":end,"label":_safe(row.get("label") or row.get("name") or shot_id)})
+        objects=sem.get("objects",[]) if isinstance(sem,dict) else []
+        grouped={}
+        for obj in objects:
+            if not isinstance(obj,dict):continue
+            cls=_safe(obj.get("class"),60);track=obj.get("trackId",-1)
+            key=(cls,track)
+            grouped.setdefault(key,[]).append(obj)
+        for (cls,track),observations in grouped.items():
+            times=[_time(x.get("time")) for x in observations]
+            times=[x for x in times if x is not None]
+            node_id=f"{shot_id}-entity-{len(nodes)+1}"
+            node={"id":node_id,"type":"tracked-object","class":cls,"sourceTrackId":track,
+                  "source":source_name,"firstSeen":round(sequence_start+max(0,min(duration,min(times)-start)),3) if times else sequence_start,
+                  "lastSeen":round(sequence_start+max(0,min(duration,max(times)-start)),3) if times else sequence_end,
+                  "observations":len(observations),"meanConfidence":round(sum(float(x.get("confidence",0)) for x in observations)/len(observations),3)}
+            nodes.append(node);edges.append({"from":shot_id,"to":node_id,"type":"contains","evidence":"YOLO detections within this source shot"})
+        for action in sem.get("actions",[]) if isinstance(sem,dict) else []:
+            if not isinstance(action,dict) or not action.get("label"):continue
+            node_id=f"{shot_id}-action-{len(nodes)+1}"
+            nodes.append({"id":node_id,"type":"action-prediction","label":_safe(action.get("label"),100),
+                          "confidence":action.get("confidence"),"scope":"clip-level model prediction",
+                          "sequenceStart":round(sequence_start,3),"sequenceEnd":round(sequence_end,3)})
+            edges.append({"from":shot_id,"to":node_id,"type":"contains-action","evidence":"Local action-recognition model"})
+        for cut in analysis.get("sceneChanges",[]) if isinstance(analysis,dict) else []:
+            t=_time(cut)
+            if t is None or not start<t<end:continue
+            seq=round(sequence_start+t-start,3)
+            nodes.append({"id":f"{shot_id}-transition-{len(nodes)+1}","type":"internal-transition",
+                          "sequenceTime":seq,"sourceTime":t,"transition":"scene-change candidate",
+                          "evidence":"FFmpeg scene score"})
+        for black in analysis.get("blackIntervals",[]) if isinstance(analysis,dict) else []:
+            if not isinstance(black,(list,tuple)) or len(black)!=2:continue
+            a,b=_time(black[0]),_time(black[1])
+            if a is None or b is None or b<=start or a>=end:continue
+            nodes.append({"id":f"{shot_id}-black-{len(nodes)+1}","type":"transition-evidence",
+                          "sequenceStart":round(sequence_start+max(0,a-start),3),
+                          "sequenceEnd":round(sequence_start+min(duration,b-start),3),
+                          "transition":"black/fade interval candidate","evidence":"FFmpeg blackdetect"})
+        for text in analysis.get("onScreenText",[]) if isinstance(analysis,dict) else []:
+            if not isinstance(text,dict):continue
+            t=_time(text.get("time"))
+            if t is None or not start<=t<=end:continue
+            node_id=f"{shot_id}-text-{len(nodes)+1}"
+            nodes.append({"id":node_id,"type":"on-screen-text","sequenceTime":round(sequence_start+t-start,3),
+                          "text":_safe(text.get("text"),240),"confidenceNote":"OCR output; verify against frame"})
+            edges.append({"from":shot_id,"to":node_id,"type":"displays-text","evidence":"Timestamped OCR"})
+        for row_speech in speech:
+            if not isinstance(row_speech,dict):continue
+            if row_speech.get("source")!=source_name:continue
+            for segment in row_speech.get("segments",[])[:100]:
+                if not isinstance(segment,dict):continue
+                t=_time(segment.get("start",segment.get("start_time")))
+                text=_safe(segment.get("text"),180)
+                if t is None or not text or not start<=t<=end:continue
+                node_id=f"{shot_id}-speech-{len(nodes)+1}"
+                nodes.append({"id":node_id,"type":"speech","sequenceTime":round(sequence_start+t-start,3),
+                              "text":text,"evidence":"Whisper/SRT segment; verify wording"})
+                edges.append({"from":shot_id,"to":node_id,"type":"contains-speech","evidence":"Speech transcript"})
+        if previous:
+            prev_id,prev_source,prev_end,prev_duration=previous
+            boundary=round(sequence_start,3)
+            edges.append({"from":prev_id,"to":shot_id,"type":"edit-cut","sequenceTime":boundary,
+                          "evidence":"Selected edit order; hard cut in generated assembly"})
+            techniques.append({"time":boundary,"technique":"shot-to-shot cut",
+                "evidence":f"{prev_source} → {source_name}",
+                "viewerMechanism":"A cut redirects attention to a new composition or story beat; if the subject/action remains legible it can preserve continuity.",
+                "whyItMayWork":"The viewer receives a clear visual change at the edit boundary.",
+                "risk":"A mismatch in screen direction, action phase, scale or subject position can make the cut feel discontinuous.",
+                "confidence":"editorial hypothesis; verify on playback"})
+        for motion in analysis.get("opticalFlow",[]) if isinstance(analysis,dict) else []:
+            if not isinstance(motion,dict):continue
+            direction=_safe(motion.get("direction"),60)
+            if direction and direction!="mostly static":
+                techniques.append({"time":round(sequence_start,3),"technique":"motion continuity candidate",
+                  "evidence":f"{source_name}: {direction} · source interval {motion.get('from')}–{motion.get('to')}s",
+                  "viewerMechanism":"Compatible movement direction across adjacent shots can make the viewer's eye follow the action instead of noticing the edit.",
+                  "whyItMayWork":"Directional motion is measurable in the sampled frames.",
+                  "risk":"Optical flow mixes camera movement, subject movement and parallax; compare the actual frames before matching movement.",
+                  "confidence":"motion estimate; not semantic camera-motion proof"})
+                break
+        previous=(shot_id,source_name,end,duration)
+        cursor=sequence_end
+    # Appearance similarity is only a cross-shot candidate; never promote it to identity.
+    for match in cross_shot[:80]:
+        if not isinstance(match,dict):continue
+        left=_safe(match.get("sourceA"));right=_safe(match.get("sourceB"))
+        a=next((x for x in nodes if x.get("type")=="tracked-object" and x.get("source")==left and x.get("sourceTrackId")==match.get("trackA")),None)
+        b=next((x for x in nodes if x.get("type")=="tracked-object" and x.get("source")==right and x.get("sourceTrackId")==match.get("trackB")),None)
+        if a and b:
+            edges.append({"from":a["id"],"to":b["id"],"type":"possible-same-appearance",
+                          "similarity":match.get("appearanceSimilarity"),"status":"candidate; editor confirmation required",
+                          "evidence":"Same detector class and color-histogram similarity"})
+    # Evidence-bounded technique hypotheses: reveal, text timing and black/fade cues.
+    for node in nodes:
+        if node["type"]=="on-screen-text":
+            techniques.append({"time":node["sequenceTime"],"technique":"on-screen text reveal",
+              "evidence":node["text"],"viewerMechanism":"A concise label can reduce ambiguity when it appears with the relevant visual information.",
+              "whyItMayWork":"OCR detected text at this point in the sequence; its semantic accuracy needs review.",
+              "risk":"Text can compete with the product, face, dialogue subtitles or the intended focal point.",
+              "confidence":"hypothesis based on OCR timing; verify legibility and context"})
+        elif node["type"]=="transition-evidence":
+            techniques.append({"time":node["sequenceStart"],"technique":"black/fade transition candidate",
+              "evidence":f"{node['sequenceStart']}–{node['sequenceEnd']}s",
+              "viewerMechanism":"A brief dark interval can create separation, pause or a sense of closure between beats.",
+              "whyItMayWork":"Blackdetect found a dark interval in the source.",
+              "risk":"Could be intentional darkness, underexposure or a camera occlusion rather than an edit transition.",
+              "confidence":"transition candidate; verify source"})
+    return {"duration":round(cursor,3),"nodes":nodes[:1600],"edges":edges[:2400],
+            "techniqueHypotheses":sorted(techniques,key=lambda x:x.get("time",0))[:160],
+            "summary":{"shots":sum(x["type"]=="shot" for x in nodes),
+                       "trackedObjects":sum(x["type"]=="tracked-object" for x in nodes),
+                       "actionPredictions":sum(x["type"]=="action-prediction" for x in nodes),
+                       "transitionEvents":sum("transition" in x["type"] for x in nodes),
+                       "textEvents":sum(x["type"]=="on-screen-text" for x in nodes),
+                       "speechEvents":sum(x["type"]=="speech" for x in nodes)},
+            "limits":"Action labels and OCR are model predictions. Appearance matches are not proof of identity. Editing-effect explanations are testable hypotheses, not measured viewer emotion or causal proof."}
