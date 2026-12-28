@@ -39,7 +39,7 @@ def proxy(m,a,d):
 import performance as perf
 import maintenance
 updates=maintenance.Updates()
-import reel,references
+import reel,references,companion
 import sound
 import ears
 from engines import Engine,ollama,LOCAL
@@ -331,10 +331,40 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/cutroom-identity' and self.local_host():
             return self.reply(dict(id=maintenance.ID,version=maintenance.version(ROOT)))
         self.send_error(404)
+    def do_OPTIONS(self):
+        if not self.local_host():return self.send_error(403)
+        origin=self.headers.get('Origin','')
+        if not origin.startswith('chrome-extension://'):return self.send_error(403)
+        self.send_response(204)
+        self.send_header('Access-Control-Allow-Origin',origin)
+        self.send_header('Access-Control-Allow-Methods','POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers','Content-Type, X-Cutroom-Companion')
+        self.send_header('Access-Control-Max-Age','600')
+        self.end_headers()
     def do_POST(self):
-        if not self.local_host() or self.headers.get('X-Cut')!=token:return self.send_error(403)
+        companion_route=self.path.startswith('/companion/')
+        if not self.local_host():return self.send_error(403)
+        if companion_route:
+            if self.path not in ('/companion/connect','/companion/next','/companion/ingest') or not companion.authorized(self.headers.get('X-Cutroom-Companion','')):
+                return self.send_error(403)
+            origin=self.headers.get('Origin','')
+            if origin.startswith('chrome-extension://'):
+                self._companion_origin=origin
+            else:return self.send_error(403)
+        elif self.headers.get('X-Cut')!=token:return self.send_error(403)
         try:
             data=json.loads(self.rfile.read(min(5000000,int(self.headers['Content-Length']))))
+            if self.path=='/companion/connect':return self.reply(companion.connect(data))
+            if self.path=='/companion/next':return self.reply(companion.next_command() or {})
+            if self.path=='/companion/ingest':return self.reply(companion.ingest(data))
+            if self.path=='/companion/pair':
+                with lock:return self.reply(companion.pair())
+            if self.path=='/companion/search':
+                with lock:return self.reply(companion.enqueue(data))
+            if self.path=='/companion/status':
+                with lock:return self.reply(companion.status())
+            if self.path=='/companion/screenshots':
+                with lock:return self.reply(companion.get_screenshots(data.get('ids',[])))
             if self.path=='/state' and not state['busy']:return self.reply({k:v for k,v in state.copy().items() if not k.startswith('_')})
             if self.path=='/resources':return self.reply(dict(perf.status(data.get('performance')),busy=state['busy']))
             if self.path=='/panel':return self.reply(panel_status())
