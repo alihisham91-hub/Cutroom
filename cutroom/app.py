@@ -39,7 +39,7 @@ def proxy(m,a,d):
 import performance as perf
 import maintenance
 updates=maintenance.Updates()
-import reel,references,companion
+import reel,references,companion,media_intelligence
 import sound
 import ears
 from engines import Engine,ollama,LOCAL
@@ -446,6 +446,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(dict(ids=saved,count=len(saved)))
             if self.path=='/state' and not state['busy']:return self.reply({k:v for k,v in state.copy().items() if not k.startswith('_')})
             if self.path=='/resources':return self.reply(dict(perf.status(data.get('performance')),busy=state['busy']))
+            if self.path=='/analysis-tools':return self.reply(media_intelligence.capabilities())
             if self.path=='/panel':return self.reply(panel_status())
             if self.path.startswith('/updates/'):
                 return self.reply(updates.run(self.path[9:],data,getattr(self.server,'primary',self.server),state,lock))
