@@ -70,8 +70,8 @@ async function watchVideo(expectedUrl){
    }
    item.observation="Automatic playback sampled across "+duration.toFixed(1)+" seconds · "+item.frames.length+" timed frames.";
   }else if(duration>45){
-   for(let i=0;i<8;i++){
-    const target=Math.max(0,Math.min(duration-0.25,duration*i/7));
+   for(let i=0;i<24;i++){
+    const target=Math.max(0,Math.min(duration-0.25,duration*i/23));
     await seek(target);
     try{await video.play()}catch(_){}
     await sleep(1250);
