@@ -281,6 +281,9 @@ p(B,"Set up music and automatic mixing under Sound. A new edit replaces the last
 const runOK=approve(B);btn(B,"Run full team edit",()=>ai("pipeline",runOK),true);
 btn(B,"Quick assembly",()=>ai("analyze",runOK));btn(B,"Pitch creative directions",()=>ai("creative",runOK));
 title(S,"04   /   Sound designer");
+check(S,"separateAudio","Optional: separate vocals and accompaniment with local Demucs during agent analysis.");
+p(S,"Requires Demucs and its model to be installed separately. It is never downloaded automatically. Up to three representative source segments are separated when enabled.","muted");
+btn(S,"Check advanced analysis tools",async()=>{const tools=await api("analysis-tools");note("Temporal video: "+tools.sceneDetection+" · Optical flow: "+(tools.opticalFlow?"available":"not installed")+" · OCR: "+(tools.ocr?"available":"not installed")+" · Demucs: "+(tools.audioSeparation?"available":"not installed")+" · Speech: "+tools.speechRecognition)});
 field(S,"assets","Local music and effects folder").addEventListener("input",()=>controls.rights.checked=false);btn(S,"Browse library",()=>pick("assets"));
 check(S,"rights","I have rights to use these assets for this project.");
 choose(S,"listener","Analysis",[["acoustic","Acoustic"],["clap","CLAP · requires installed listener"]]);
@@ -300,7 +303,7 @@ function mix(first=yes("first")){
  return {performance:value("performance"),folder:value("assets"),authorized:true,listener:value("listener"),music,sfx,bed:first||yes("bed"),tags:value("tags"),musicFirst:first,strength:value("strength")}
 }
 function projectData(){
- const d={motion:{approved:value("approved"),animation:value("animation"),color:value("ink"),font:value("font")},egypt:yes("egypt"),performance:value("performance")};
+ const d={motion:{approved:value("approved"),animation:value("animation"),color:value("ink"),font:value("font")},egypt:yes("egypt"),performance:value("performance"),separateAudio:yes("separateAudio")};
  for(const k of ["name","brief","script","style","target","focus","mode","speech","cloud","local"])d[k]=value(k);
  return d
 }
