@@ -346,7 +346,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Access-Control-Max-Age','600')
         self.end_headers()
     def do_POST(self):
-        companion_route=self.path.startswith('/companion/')
+        companion_route=self.path in ('/companion/connect','/companion/next','/companion/ingest')
         if not self.local_host():return self.send_error(403)
         if companion_route:
             if self.path not in ('/companion/connect','/companion/next','/companion/ingest'):
