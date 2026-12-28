@@ -21,6 +21,15 @@ function extract() {
   }return out;
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function compressFrame(dataUrl){
+ const image=new Image();image.src=dataUrl;
+ await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject});
+ const scale=Math.min(1,480/image.width);
+ const canvas=document.createElement("canvas");
+ canvas.width=Math.max(2,Math.round(image.width*scale));canvas.height=Math.max(2,Math.round(image.height*scale));
+ canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
+ return canvas.toDataURL("image/jpeg",0.48);
+}
 async function watchVideo(expectedUrl){
  const item={url:expectedUrl||location.href.split("?")[0],title:document.title.slice(0,220),author:"",views:"",date:"",observation:"",frames:[],watchIssue:""};
  const videos=[...document.querySelectorAll("video")].filter(v=>v.readyState>=1||v.getBoundingClientRect().width>100);
@@ -28,7 +37,7 @@ async function watchVideo(expectedUrl){
  const video=videos.sort((a,b)=>(b.getBoundingClientRect().width*b.getBoundingClientRect().height)-(a.getBoundingClientRect().width*a.getBoundingClientRect().height))[0];
  const capture=async()=>{
   const response=await new Promise(resolve=>chrome.runtime.sendMessage({type:"CUTROOM_CAPTURE_FRAME"},r=>resolve(r?.ok?r.dataUrl:"")));
-  if(response)item.frames.push({time:Number(video.currentTime.toFixed(2)),image:response});
+  if(response){try{item.frames.push({time:Number(video.currentTime.toFixed(2)),image:await compressFrame(response)})}catch(_){}}
  };
  const seek=async(seconds)=>{
   if(Math.abs(video.currentTime-seconds)<0.4)return;
@@ -50,10 +59,10 @@ async function watchVideo(expectedUrl){
     if(button)button.click();
     try{await video.play()}catch(__){}
    }
-   const interval=Math.max(1200,Math.min(6000,duration*1000/8));
+   const interval=Math.max(350,Math.min(2200,duration*1000/24));
    const deadline=Date.now()+45000;
    let last=-1;
-   for(let i=0;i<8&&Date.now()<deadline;i++){
+   for(let i=0;i<24&&Date.now()<deadline;i++){
     await sleep(interval);
     if(video.paused&&!video.ended){try{await video.play()}catch(_){}}
     if(video.currentTime>last+0.15||video.ended){await capture();last=video.currentTime}
@@ -72,7 +81,7 @@ async function watchVideo(expectedUrl){
    item.observation="Timeline-spaced visual sampling across full "+duration.toFixed(1)+" second duration · "+item.frames.length+" frames.";
   }else{
    try{await video.play()}catch(_){}
-   for(let i=0;i<8;i++){await sleep(1500);if(video.currentTime>0.1)await capture();if(video.ended)break}
+   for(let i=0;i<16;i++){await sleep(1000);if(video.currentTime>0.1)await capture();if(video.ended)break}
    item.observation="Best-effort live/unknown-duration playback sample · "+item.frames.length+" frames.";
   }
   if(!item.frames.length)item.watchIssue="Playback did not produce visible frame captures. The platform may require a manual play click.";
