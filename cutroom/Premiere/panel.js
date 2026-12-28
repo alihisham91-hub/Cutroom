@@ -120,8 +120,8 @@ async function connect(){
   if(!/^[0-9]{4,5}$/.test(port)||+port>65535||+port<1024)throw Error("Bad local port");
   if(port!=="47832")throw Error("Unexpected engine port. Check port.txt in both installations.");
   const info=await identify(port);
-  if(info.version!=="3.0.11")throw Error("Panel 3.0.11 requires engine 3.0.11. Found "+info.version);
-  $("status").textContent="Matched engine 3.0.11 · "+port;
+  if(info.version!=="3.0.12")throw Error("Panel 3.0.12 requires engine 3.0.12. Found "+info.version);
+  $("status").textContent="Matched engine 3.0.12 · "+port;
   const session=entries.find(f=>f.name==="session.txt");
   if(!session)throw Error("Pairing file missing. Reinstall Cutroom.");
   key=(await session.read()).trim();
@@ -171,7 +171,7 @@ function details(a,label,obj){
 }
 btn($("bar"),"Refresh",poll);btn($("bar"),"Stop",async()=>{await api("stop");note("Stop requested. Waiting for cleanup.")});
 const E=pages.Engine,M=pages.Media,B=pages.Brief,S=pages.Sound,T=pages.Edit,R=pages.Review,D=pages.Deliver;
-title(E,"01   /   Local engine · Cutroom 3.0.11");
+title(E,"01   /   Local engine · Cutroom 3.0.12");
 let bar=line(E);btn(bar,"Start engine",launch,true);btn(bar,"Connect",connect);
 p(E,"Automatic startup enabled. If blocked, run Start.cmd from %LOCALAPPDATA%/Cutroom and connect.","muted");
 btn(E,"Shut down engine",async()=>{
