@@ -46,3 +46,17 @@ python -m pip install ultralytics transformers
 PyTorch must also be installed with a build compatible with the computer's CPU/GPU. Model files must already be present locally. Premiere > Sound > Check advanced analysis tools reports which capabilities are actually ready.
 
 Cross-shot product/subject matching compares appearance signatures for the same detected class. These are candidates for editor confirmation, not guaranteed identity or face recognition. Action recognition is a clip-level prediction and may not describe every action in the clip.
+
+
+## Connected commercial story analysis
+
+Cutroom builds an evidence-linked story graph during Team review. It maps the selected edit order onto sequence time and connects:
+- Shot nodes and source in/out points.
+- Within-shot scene-change and black/fade candidates.
+- YOLO object detections and source-local ByteTrack subject tracks when the optional detector is installed.
+- Cross-shot appearance-similarity candidates for matching detector classes.
+- Four-second action-classification windows when a local action model is installed.
+- Timestamped OCR and Whisper/SRT speech events.
+- Edit-order cut edges and editorial technique hypotheses with supporting evidence and risks.
+
+Open Premiere > Review > Team report > Connected visual story. The graph distinguishes measurements from model predictions. A color-histogram similarity is not proof that two detections are the same product; ByteTrack IDs do not persist across source files. The graph does not measure audience emotion. Its explanation of why a cut or text reveal may work is an editorial hypothesis to validate with playback and audience testing.
