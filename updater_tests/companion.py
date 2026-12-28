@@ -12,7 +12,7 @@ class BrowserCompanionTests(unittest.TestCase):
         self.assertEqual(queued["queued"],3)
         self.assertEqual(companion.next_command()["platform"],"instagram")
         result=companion.ingest({"platform":"instagram","items":[
-            {"url":"https://www.instagram.com/reel/ABC123/","title":"Example reel","frames":[{"time":1.0,"image":"data:image/jpeg;base64,ZmFrZQ=="}]},
+            {"url":"https://www.instagram.com/reel/ABC123/","title":"Example reel"},
             {"url":"https://evil.example/reel/ABC123/","title":"Rejected"}
         ]})
         self.assertEqual(result["accepted"],1)
