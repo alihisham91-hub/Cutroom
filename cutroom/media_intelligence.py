@@ -14,6 +14,12 @@ def capabilities():
         optical=False;cv_version=None
     tess=shutil.which("tesseract")
     demucs=shutil.which("demucs")
+    model_cached=False
+    try:
+        import torch
+        checkpoint=Path(torch.hub.get_dir())/"checkpoints"/"955717e8-8726e21a.th"
+        model_cached=checkpoint.is_file()
+    except Exception:pass
     langs=[]
     if tess:
         try:
@@ -21,7 +27,7 @@ def capabilities():
             langs=[x.strip() for x in p.stdout.decode(errors="replace").splitlines()[1:] if x.strip()]
         except Exception:pass
     return {"sceneDetection":"FFmpeg scene score","opticalFlow":optical,"opencv":cv_version,
-            "ocr":bool(tess),"ocrLanguages":langs,"audioSeparation":bool(demucs),
+            "ocr":bool(tess),"ocrLanguages":langs,"audioSeparation":bool(demucs and model_cached),"demucsExecutable":bool(demucs),"demucsModelCached":model_cached,
             "speechRecognition":"Bundled Whisper when installed or SRT sidecar"}
 
 def inspect(path,start=0,duration=None,cancel=None,detail="standard"):
@@ -150,6 +156,12 @@ def audio_separation(path,start,duration,outdir,cancel):
     """Optional local Demucs separation. Never downloads a model or runs without explicit caller consent."""
     exe=shutil.which("demucs")
     if not exe:raise ValueError("Demucs is not installed. Install it separately to enable optional local stem separation.")
+    try:
+        import torch
+        checkpoint=Path(torch.hub.get_dir())/"checkpoints"/"955717e8-8726e21a.th"
+    except Exception:checkpoint=Path.home()/".cache"/"torch"/"hub"/"checkpoints"/"955717e8-8726e21a.th"
+    if not checkpoint.is_file():
+        raise ValueError("Demucs htdemucs weights are not cached locally. Install the model weights first; Cutroom will not download model weights automatically.")
     p=Path(path).resolve()
     if not p.is_file():raise ValueError("Audio source not found.")
     folder=Path(outdir).resolve();folder.mkdir(parents=True,exist_ok=True)
