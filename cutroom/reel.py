@@ -315,10 +315,28 @@ def vector_cue(item, offset, length, points, fps):
         if not width:
             for f in frames:f[6]=100
         if not any(f[3] and f[5] and f[6] for f in frames):raise ValueError('Invisible path')
-        art.append(dict(path=path,endPath=morph,width=width,color=color,closed=not width or part.get('closed') is True,keys=frames))
+        spring=part.get('spring')
+        if spring is not None:
+            if not isinstance(spring,list) or len(spring)!=4:raise ValueError('Invalid spring')
+            spring=[number(x,*r) for x,r in zip(spring,[(-45,45),(1,8),(2,18),(0,20)])]
+        art.append(dict(spring=spring,follow=part.get('follow') is not False,path=path,endPath=morph,width=width,color=color,closed=not width or part.get('closed') is True,keys=frames))
     if not any((layer['endPath'] and layer['endPath']!=layer['path']) or any(k[1:]!=layer['keys'][0][1:] for k in layer['keys'][1:]) for layer in art):
         raise ValueError('No movement in drawing')
-    return dict(kind='drawing',start=round(start,6),end=round(end,6),copy='',template='',tags='',
+    def xy(pair):
+        if not isinstance(pair,list) or len(pair)!=2:raise ValueError('Invalid screen point')
+        return [number(x,0,100) for x in pair]
+    anchor=item.get('anchor')
+    if anchor is not None:anchor=xy(anchor)
+    poly=item.get('foreground') or []
+    if poly:
+        if not isinstance(poly,list) or not 3<=len(poly)<=24:raise ValueError('Invalid foreground')
+        poly=[xy(v) for v in poly]
+        if abs(sum(x*v-y*u for (x,y),(u,v) in zip(poly,poly[1:]+poly[:1])))<.1:raise ValueError('Degenerate foreground')
+    light=item.get('light')
+    if light is not None:
+        if not isinstance(light,list) or len(light)!=3:raise ValueError('Invalid light')
+        light=[number(x,*r) for x,r in zip(light,[(-360,360),(0,12),(0,100)])]
+    return dict(kind='drawing',anchor=anchor,foreground=poly,foregroundFollows=item.get('foregroundFollows') is not False,light=light,start=round(start,6),end=round(end,6),copy='',template='',tags='',
                 action=label('purpose'),evidence=label('evidence'),event=round(offset+event,3),
                 shot=shot['shot'],name=label('name')[:55],layers=art,position='scene',animation='Custom paths',
                 review=['Verify artwork position and timing on the original shot'])
@@ -346,9 +364,14 @@ def scene_art(book,data,media,ask,cancel,state):
 Brief: {book['brief'][:1500]}
 Art direction: {json.dumps(style,ensure_ascii=False)}
 Shot ID, excerpt in/out, log: {json.dumps(ranges,ensure_ascii=False)}
+Read this particular film first. Find the rhythm, tension, stillness and spatial relationships. If audio is supplied, weigh its onsets and silence. Never claim to hear unavailable audio. Invent a visual language from the material itself. Draw on any discipline, challenge obvious choices, and use contrast, anticipation, stagger, negative space and clean exits deliberately. No habitual icons or stock motifs. Keep critical information inside platform-safe areas. Give a specific visual reason in purpose.
 Invent up to two original animated vector illustrations or diagrams that explain or accent a specific visible action. Look for a distinctive contour, trajectory, state change or cause and effect. Use the frames to locate the subject and negative space, follow its movement with keyframes, and synchronize the main change to the event. Preserve faces, product detail and existing type. Use coherent stroke weights and staggered secondary motion. Do not invent claims, text or logos. Skip uncertain or unnecessary graphics. Keep each cue inside one shot, at least 0.4s. Do not overlap cues.
 Return JSON {{"drawings":[]}} or populate drawings. Each drawing has name, evidence (what visibly happens and where), purpose, start, event, end and layers. start<=event<end. Use 1–8 layers, back to front. Each has color (#RRGGBB), width (0 for solid fill, 1–20 for stroke), closed (boolean), path, keys.
-path is 2–32 vertices, each [x,y] or [x,y,inX,inY,outX,outY] with relative cubic Bezier tangents. Local coordinates -150..150 around [0,0], positive Y down. 100 units = 10% of shorter frame side. Fills need 3 vertices. Optionally supply endPath with matching vertex count and order to morph the contour from first key to last. keys are 2–12 arrays [timePercent,centerXPercent,centerYPercent,scalePercent,rotationDegrees,opacityPercent,strokeDrawPercent] in increasing time, 0–100 over cue duration. Positions in frame percentages from top left. Scale 0–300, rotation -720..720, other fields 0–100. Animate the paths, allow time to read and exit cleanly. Supply numbers only, no code."""
+path is 2–32 vertices, each [x,y] or [x,y,inX,inY,outX,outY] with relative cubic Bezier tangents. Local coordinates -150..150 around [0,0], positive Y down. 100 units = 10% of shorter frame side. Fills need 3 vertices. Optionally supply endPath with matching vertex count and order to morph the contour from first key to last. keys are 2–12 arrays [timePercent,centerXPercent,centerYPercent,scalePercent,rotationDegrees,opacityPercent,strokeDrawPercent] in increasing time, 0–100 over cue duration. Positions in frame percentages from top left. Scale 0–300, rotation -720..720, other fields 0–100. Animate the paths, allow time to read and exit cleanly. Supply numbers only in geometry, no code.
+Optional drawing-level fields, only where motivated:
+anchor = [x,y] in frame percentages at event, a small distinct feature to track. Use event-frame coordinates for design positions. Measured displacement will be added automatically to all paths unless a layer sets follow=false.
+foreground = polygon of 3–24 [x,y] frame-percent points outlining a visible occluder at event. Interior hides the artwork. Use foregroundFollows=false for a stationary occluder, otherwise the polygon travels with the anchor. Avoid masks on uncertain boundaries.
+light = [directionDegrees, depthPixels, intensityPercent] for directional relief where useful. Direction points toward the light, +Y down. Depth 0–12 at 1080 short side. Optional per-layer spring = [amplitudePixels, frequencyHz, decayPerSecond, delayFrames], a damped oscillation along Y after the event, amplitude -45..45 at 1080 short side, frequency 1..8, decay 2..18, delay 0..20. Select only tools serving the concept. Do not impose a genre or repeat a preset."""
         try:
             video=assembly(media,cut,offset,end,cancel)
             check(cancel)
@@ -364,9 +387,62 @@ path is 2–32 vertices, each [x,y] or [x,y,inX,inY,outX,outY] with relative cub
                 cue=vector_cue(raw,offset,end-offset,points,fps)
                 if any(cue['start']<x['end'] and cue['end']>x['start'] for x in items):
                     raise ValueError('Overlapping drawings')
+                if cue.get('anchor'):
+                    try:
+                        cue['track']=track_detail(video,cue,offset,fps,cancel)
+                        if cue['track']['held']:cue['review'].append('Tracker lost detail. Check held frames.')
+                    except (ImportError,ValueError,RuntimeError,OSError) as exc:
+                        check(cancel)
+                        cue['review'].append('Tracking unavailable · '+str(exc)[:100])
+                    book['warnings'].extend(cue['review'][1:])
                 items.append(cue)
             except (ValueError,KeyError,TypeError,OverflowError) as exc:
                 book['warnings'].append(f'Drawing skipped in excerpt at {offset}s · {str(exc)[:100]}')
     if len(items)>=10 and end<duration:
         book['warnings'].append('Reached ten drawings. Later scenes did not receive a separate graphics pass.')
     return sorted(items,key=lambda x:x['start'])
+
+def track_detail(video,cue,offset,fps,cancel):
+    """Bidirectional normalized patch correlation. Hold on low confidence or shot changes."""
+    import tempfile,numpy as np
+    from directors import check
+    with tempfile.TemporaryDirectory() as folder:
+        path=Path(folder)/'track.mp4'
+        path.write_bytes(video)
+        info=json.loads(run('ffprobe','-v','error','-select_streams','v:0','-show_entries','stream=width,height','-of','json',str(path)))['streams'][0]
+        w,h=info['width'],info['height']
+        factor=min(1,360/max(w,h))
+        w,h=round(w*factor),round(h*factor)
+        rate=min(24,fps)
+        raw=run('ffmpeg','-v','error','-ss',str(max(0,cue['start']-offset)),'-i',str(path),
+                '-t',str(min(24,cue['end']-cue['start'])),'-vf',f'scale={w}:{h},fps={rate}',
+                '-an','-pix_fmt','gray','-f','rawvideo','pipe:1')
+    frames=np.frombuffer(raw,dtype=np.uint8).reshape((-1,h,w))
+    if len(frames)<2:raise ValueError('Short tracking interval')
+    mid=max(0,min(len(frames)-1,round((cue['event']-cue['start'])*rate)))
+    x,y=[int(round(v*n/100)) for v,n in zip(cue['anchor'],[w,h])]
+    r=max(4,min(w,h)//26)
+    if not r<=x<w-r or not r<=y<h-r:raise ValueError('Anchor near frame edge')
+    ref=frames[mid,y-r:y+r+1,x-r:x+r+1].astype('f')
+    ref-=ref.mean()
+    if ref.std()<4:raise ValueError('Low contrast anchor')
+    ref/=np.linalg.norm(ref)
+    samples={mid:[0,0,1]}
+    held=0
+    for step in (-1,1):
+        px,py=x,y
+        for i in range(mid+step,len(frames) if step>0 else -1,step):
+            check(cancel)
+            d=2*r+4
+            left,top=max(0,px-r-d),max(0,py-r-d)
+            roi=frames[i,top:py+r+d+1,left:px+r+d+1]
+            patches=np.lib.stride_tricks.sliding_window_view(roi,ref.shape).astype('f')
+            patches-=patches.mean(axis=(-2,-1),keepdims=True)
+            scores=(patches*ref).sum(axis=(-2,-1))/np.maximum(1,np.sqrt((patches**2).sum(axis=(-2,-1))))
+            yy,xx=np.indices(scores.shape)
+            j,k=np.unravel_index(np.argmax(scores-.002*np.hypot(xx+left+r-px,yy+top+r-py)),scores.shape)
+            confidence=float(scores[j,k])
+            if confidence>=.7:px,py=left+r+int(k),top+r+int(j)
+            else:held+=1
+            samples[i]=[round(100*(px-x)/w,4),round(100*(py-y)/h,4),round(confidence,3)]
+    return dict(held=held,keys=[[round((cue['start']+i/rate)*fps),*samples[i]] for i in sorted(samples)])

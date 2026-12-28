@@ -164,8 +164,50 @@
     path.vertices=vertices;path.inTangents=incoming;path.outTangents=outgoing;path.closed=closed;
     return path;
    }
+   var scene=app.project.items.addComp("Salma | "+c.name,data.w,data.h,1,data.duration,data.fps);
+   if(!(scene instanceof CompItem))throw Error("Unable to create drawing composition");
+   scene.motionBlur=true;scene.shutterAngle=144;scene.shutterPhase=-72;
+   scene.workAreaDuration=Math.min(scene.duration,c.end)-c.start;scene.workAreaStart=c.start;
+   var rig=scene.layers.addNull(scene.duration);rig.name="CTRL";
+   function control(name,value,type){
+    var fx=rig.property("ADBE Effect Parade").addProperty(type||"ADBE Slider Control");
+    if(!fx)throw Error("Missing native control "+name);
+    fx.name=name;fx.property(1).setValue(value);return fx.property(1);
+   }
+   var light=c.light||[0,0,0];
+   control("Light angle",light[0],"ADBE Angle Control");
+   control("Relief px",light[1]);
+   control("Light amount",light[2]);control("Secondary motion",100);
+   control("Artwork opacity",100);
+   var tracker=control("Track offset",[0,0],"ADBE Point Control");
+   var offsets=c.track?c.track.keys:[];
+   for(var n=0;n<offsets.length;n++){
+    var sample=offsets[n];
+    tracker.setValueAtTime(sample[0]/data.fps,[sample[1]*data.w/100,sample[2]*data.h/100]);
+   }
+   function link(prop,expr){
+    if(!prop||!prop.canSetExpression)throw Error("Missing animatable property");
+    prop.expression='var rig=thisComp.layer("CTRL");\n'+expr;
+    if(prop.expressionError)throw Error(prop.expressionError);
+   }
+   function bind(target,art,pass){
+    var t=target.property("ADBE Transform Group");
+    var exp='var delta='+(art.follow?'rig.effect("Track offset")(1)':'[0,0]')+';var y=0;var dx=0;var dy=0;';
+    var s=art.spring;
+    if(s)exp+='var t=Math.max(0,time-'+c.event+'-'+s[3]+'*thisComp.frameDuration);y='+s[0]+'*'+Math.min(data.w,data.h)/1080+'*Math.exp(-'+s[2]+'*t)*Math.sin(2*Math.PI*'+s[1]+'*t)*clamp(rig.effect("Secondary motion")(1),0,200)/100;';
+    if(pass)exp+='var a=degreesToRadians(rig.effect("Light angle")(1));var r='+pass+'*'+Math.min(data.w,data.h)/1080+'*clamp(rig.effect("Relief px")(1),0,24);dx=r*Math.cos(a);dy=r*Math.sin(a);';
+    link(t.property("ADBE Position"),exp+'[value[0]+delta[0]+dx,value[1]+delta[1]+dy]');
+    link(t.property("ADBE Opacity"),'value*clamp(rig.effect("Artwork opacity")(1),0,100)/100'+(pass?'*clamp(rig.effect("Light amount")(1),0,100)/100':''));
+   }
+   function relief(layer,art,pass,rgb){
+    var dup=layer.duplicate();dup.moveAfter(layer);
+    dup.name=(pass>0?"Rim | ":"Shade | ")+layer.name;
+    var paint=dup.property("ADBE Root Vectors Group").property(2);
+    paint.property(art.width?"ADBE Vector Stroke Color":"ADBE Vector Fill Color").setValue(rgb);
+    bind(dup,art,pass);
+   }
    for(var index=0;index<c.layers.length;index++){
-    var art=c.layers[index],layer=comp.layers.addShape(),h=art.color;
+    var art=c.layers[index],layer=scene.layers.addShape(),h=art.color;
     layer.name=c.name+" | "+(index+1);layer.comment=c.event+"s | "+c.evidence;
     layer.inPoint=c.start;layer.outPoint=c.end;layer.motionBlur=true;
     var root=layer.property("ADBE Root Vectors Group");
@@ -196,6 +238,30 @@
     keyed(tr.property("ADBE Rotate Z"),rotation,false);
     keyed(tr.property("ADBE Opacity"),opacity,false);
     if(trim)keyed(trim,draw,false);
+    bind(layer,art,0);
+    if(c.light&&light[1]>0&&light[2]>0){
+     relief(layer,art,-1,[rgb[0]*.18,rgb[1]*.18,rgb[2]*.18]);
+     relief(layer,art,.38,[.78+.22*rgb[0],.78+.22*rgb[1],.78+.22*rgb[2]]);
+    }
+   }
+   rig.moveToBeginning();
+   var nested=comp.layers.add(scene);nested.name="Salma | "+c.name;
+   nested.inPoint=c.start;nested.outPoint=c.end;
+   if(c.foreground&&c.foreground.length){
+    var holdout=nested.property("ADBE Mask Parade").addProperty("ADBE Mask Atom");
+    holdout.name="Foreground holdout";holdout.maskMode=MaskMode.SUBTRACT;
+    holdout.property("ADBE Mask Feather").setValue([unit*1.5,unit*1.5]);
+    var polygon=holdout.property("ADBE Mask Shape");
+    var samples=c.foregroundFollows&&offsets.length?offsets:[[0,0,0]];
+    for(var b=0;b<samples.length;b++){
+     var shape=new Shape(),points=[],handles=[];
+     for(var q=0;q<c.foreground.length;q++){
+      points.push([(c.foreground[q][0]+samples[b][1])*data.w/100,(c.foreground[q][1]+samples[b][2])*data.h/100]);
+      handles.push([0,0]);
+     }
+     shape.vertices=points;shape.inTangents=handles;shape.outTangents=handles;shape.closed=true;
+     polygon.setValueAtTime(samples[b][0]/data.fps,shape);
+    }
    }
   }
   function motionAt(anim,u,v,life,energy,dir){

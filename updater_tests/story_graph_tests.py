@@ -156,4 +156,34 @@ class OriginalDrawingTests(unittest.TestCase):
             reel.export_files(z,book,media)
             self.assertIn(b'"kind": "drawing"',z.read('Cutroom-Graphics.jsx'))
 
+
+    def test_depth_and_occlusion(self):
+        import reel
+        self.part.update(spring=[9,4,8,2],follow=False)
+        self.art.update(anchor=[30,41],foreground=[[10,20],[10,70],[50,50]],light=[-40,3,60])
+        c=reel.vector_cue(self.art,20,2,self.points,30)
+        self.assertEqual(c['light'],[-40,3,60])
+        self.assertEqual(c['layers'][0]['spring'],[9,4,8,2])
+        self.assertFalse(c['layers'][0]['follow'])
+        for bad in [dict(light=[0,30,90]),dict(anchor=[10,float('nan')]),dict(foreground=[[0,0],[1,1],[2,2]])]:
+            with self.assertRaises(ValueError):
+                reel.vector_cue(dict(self.art,**bad),20,2,self.points,30)
+
+    def test_patch_tracking(self):
+        import reel,threading
+        from unittest.mock import patch
+        try:import numpy as np
+        except ImportError:self.skipTest('Optional NumPy unavailable')
+        frames=np.zeros((8,100,120),dtype=np.uint8)
+        detail=np.random.default_rng(7).integers(0,255,(9,9),dtype=np.uint8)
+        for i,frame in enumerate(frames):
+            frame[46:55,50+i*2:59+i*2]=detail
+        frames[-1]=0
+        c=dict(start=0,end=8/24,event=3/24,anchor=[50,50])
+        with patch.object(reel,'run',side_effect=[b'{"streams":[{"width":120,"height":100}]}',frames.tobytes()]):
+            result=reel.track_detail(b'test',c,0,24,threading.Event())
+        self.assertEqual(result['held'],1)
+        self.assertEqual(result['keys'][0][1],-5)
+        self.assertEqual(result['keys'][-1][1],5)
+
 if __name__=="__main__":unittest.main()
