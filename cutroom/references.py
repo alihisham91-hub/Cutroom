@@ -402,6 +402,12 @@ def attach(d):
                  roles={r:str(x.get('roles',{}).get(r,'No supported observation.'))[:170] for r in ROLES},
                  timing={key:stats.get(key) for key in ('duration','analyzedWindows','plannedWindows','coverage','firstTransition','changesInFirst3','approximateIntervals','audioSample') if stats.get(key) is not None},
                  samples=[str(sample)[:220] if isinstance(sample,str) else sample for sample in (x.get('samples') or [])[:4]],notes=str(x.get('notes',''))[:220])
+        temporal=stats.get('temporalAnalysis',{})
+        if temporal:
+            row['timing']['temporal']=dict(sampleRate=temporal.get('sampleRate'),sceneChangeCount=temporal.get('sceneChangeCount'),
+              sceneChanges=(temporal.get('sceneChanges') or [])[:16],blackIntervals=(temporal.get('blackIntervals') or [])[:8],
+              motionSummary=temporal.get('motionSummary'),opticalFlow=(temporal.get('opticalFlow') or [])[:12],
+              onScreenText=(temporal.get('onScreenText') or [])[:8])
         profiles.append(row)
         examples.append(dict(kind=row['kind'],name=row['name'],notes=row['notes'],timing=row['timing']))
     if durations:
