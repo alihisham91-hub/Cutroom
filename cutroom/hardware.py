@@ -97,8 +97,8 @@ def inventory(profile=None):
 
 def tune(model,mode,light=False):
     b=int(model.split(':')[1].split('b')[0])
-    context,limit,side={2:(8192,10,280),4:(12288,16,336),8:(16384,24,384),32:(24576,24,448)}[b]
-    if light:context,limit,side=8192,8,280
+    context,limit,side={2:(16384,10,280),4:(20480,16,336),8:(16384,24,384),32:(24576,24,448)}[b]
+    if light:context,limit,side=12288,8,280
     # Full local meetings need more context than hybrid logging.
     if mode=='local' and b>=4 and not light:context=max(16384,context)
     return dict(ctx=context,frames=limit,side=side,raw=limit//2,review=limit)

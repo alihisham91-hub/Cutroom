@@ -2,7 +2,7 @@
   "manifestVersion": 5,
   "id": "com.cutroom.studio.windows",
   "name": "Cutroom",
-  "version": "2.4.0",
+  "version": "2.7.0",
   "main": "index.html",
   "host": {
     "app": "premierepro",
@@ -31,9 +31,7 @@
   ],
   "requiredPermissions": {
     "network": {
-      "domains": [
-        "http://127.0.0.1:47832"
-      ]
+      "domains": "all"
     },
     "localFileSystem": "request",
     "launchProcess": {

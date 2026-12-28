@@ -26,11 +26,15 @@ def probe(p):
     length=float(v.get('duration') or meta['format']['duration'])
     frames=int(v.get('nb_frames') or round(length*fps))
     notes=[]
-    if any(x.get('rotation') for x in v.get('side_data_list',[])):notes.append('Check rotation')
+    raw=next((x['rotation'] for x in v.get('side_data_list',[]) if x.get('rotation') is not None),None)
+    rot=float(raw) if raw is not None else -float(v.get('tags',{}).get('rotate',0) or 0)
+    angle=orientation(dict(rotation=rot,name=p.name))
+    dw,dh=(v['height'],v['width']) if abs(angle)==90 else (v['width'],v['height'])
+    if angle:notes.append(f'Display {rot:g}° · XML {angle:+d}°')
     if v.get('tags',{}).get('timecode') or meta['format'].get('tags',{}).get('timecode'):notes.append('Verify camera timecode')
     if a.get('channels',0)>2 or sum(x['codec_type']=='audio' for x in meta['streams'])>1:
         notes.append('Only first two channels of first stream')
-    return dict(name=p.name,path=str(p),fps=str(fps),w=v['width'],h=v['height'],frames=frames,
+    return dict(name=p.name,path=str(p),fps=str(fps),w=v['width'],h=v['height'],frames=frames,rotation=rot,displayW=dw,displayH=dh,
         seconds=float(frames/fps),ch=min(a.get('channels',0),2),hz=a.get('sample_rate','48000'),note=' · '.join(notes))
 
 def tag(parent,key,val=None,**attrs):
@@ -51,6 +55,33 @@ def audioformat(parent,hz):
     c=tag(parent,'samplecharacteristics')
     tag(c,'depth',16);tag(c,'samplerate',hz)
 
+def orientation(m):
+    if 'rotation' not in m and m.get('path'):
+        m['rotation']=probe(Path(m['path']))['rotation']
+    rot=float(m.get('rotation',0))
+    if not math.isfinite(rot) or abs(rot-round(rot/90)*90)>.1:
+        raise ValueError('Unsupported display rotation in '+m.get('name','clip'))
+    return (-round(rot/90)*90+180)%360-180
+
+def canvas(m):
+    return dict(m,w=m['h'],h=m['w']) if abs(orientation(m))==90 else dict(m)
+
+def preview_size(m):
+    c=canvas(m)
+    w,h=c['w'],c['h']
+    scale=768/max(w,h)
+    return max(2,2*round(w*scale/2)),max(2,2*round(h*scale/2))
+
+def motion(item,angle,scale):
+    effect=tag(tag(item,'filter'),'effect')
+    for k,v in [('name','Basic Motion'),('effectid','basic'),('effectcategory','motion'),('effecttype','motion'),('mediatype','video'),('pproBypass','false')]:tag(effect,k,v)
+    if abs(scale-100)>.0001:
+        scaleparam=tag(effect,'parameter',authoringApp='PremierePro')
+        for k,v in [('parameterid','scale'),('name','Scale'),('valuemin',0),('valuemax',1000),('value',round(scale,6))]:tag(scaleparam,k,v)
+    if not angle:return
+    param=tag(effect,'parameter',authoringApp='PremierePro')
+    for k,v in [('parameterid','rotation'),('name','Rotation'),('valuemin',-8640),('valuemax',8640),('value',angle)]:tag(param,k,v)
+
 def export(media,rows,name):
     if not rows:raise ValueError('Select at least one range.')
     base=media[rows[0]['id']]
@@ -60,7 +91,8 @@ def export(media,rows,name):
     tag(seq,'name',name or 'Rough cut')
     duration=tag(seq,'duration');rate(seq,fps)
     streams=tag(seq,'media')
-    video=tag(streams,'video');geometry(tag(video,'format'),base)
+    size0=canvas(base)
+    video=tag(streams,'video');geometry(tag(video,'format'),size0)
     vt=tag(video,'track')
     sound=tag(streams,'audio');audioformat(tag(sound,'format'),48000)
     tracks=[vt]+[tag(sound,'track') for _ in range(max(media[r['id']]['ch'] for r in rows))]
@@ -86,6 +118,10 @@ def export(media,rows,name):
                 src=tag(file,'media');geometry(tag(src,'video'),m)
                 if m['ch']:
                     au=tag(src,'audio');audioformat(au,m['hz']);tag(au,'channelcount',m['ch'])
+            if not j:
+                angle=orientation(m);shown=canvas(m)
+                scale=min(1000,100*min(size0['w']/shown['w'],size0['h']/shown['h']))
+                if angle or abs(scale-100)>.0001:motion(item,angle,scale)
             if j:
                 source=tag(item,'sourcetrack');tag(source,'mediatype','audio');tag(source,'trackindex',j)
             if m['ch']:

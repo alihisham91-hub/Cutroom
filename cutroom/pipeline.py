@@ -127,6 +127,7 @@ Use a full ordered list of unique shot IDs from raw selects. Trim amounts are no
     check(cancel)
     book['audio']=reel.audio_stats(media,book['versions'][selected]) if selected!='V1' else book['v1Audio']
     context+='\nRecommended source audio [shot, FFmpeg mean and peak dBFS, detected pause durations in seconds]. Not loudness certification: '+pack(book['audio'])
+    context+='\nChosen version: '+selected+' · '+book['result']+'\nV1 graphics and sound observations (use only if still relevant, never reuse V1 times blindly): '+pack([x for x in report['board'] if x['role'] in ('Motion Graphics Designer','Music & Sound Designer')])
     reel.finish(book,data,media,call)
     if book['warnings']:book['result']+=' Check finishing warnings.'
     state.update(rows=book['versions'][selected],status=book['result'])

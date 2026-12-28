@@ -6,6 +6,7 @@ def check(cancel):
 
 def assembly(media,rows,start,end,cancel):
     # Join local ranges in review order. Pad silent sources for a continuous audio track.
+    w,h=preview_size(media[rows[0]['id']])
     inputs=[];filters=[];links=[];clock=0
     for row in rows:
         a,b=float(row['a']),float(row['b'])
@@ -13,7 +14,7 @@ def assembly(media,rows,start,end,cancel):
         if right>left+.001:
             i=len(links);m=media[row['id']];length=right-left
             inputs+=['-ss',str(a+left-clock),'-t',str(length),'-i',m['path']]
-            filters.append(f'[{i}:V:0]scale=768:432:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=768:432:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24,format=yuv420p,setpts=PTS-STARTPTS[v{i}]')
+            filters.append(f'[{i}:V:0]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24,format=yuv420p,setpts=PTS-STARTPTS[v{i}]')
             src=f'[{i}:a:0]aresample=24000,aformat=channel_layouts=mono,apad' if m['ch'] else 'anullsrc=r=24000:cl=mono'
             filters.append(f'{src},atrim=duration={length},asetpts=PTS-STARTPTS[a{i}]')
             links.append(f'[v{i}][a{i}]')
@@ -23,7 +24,7 @@ def assembly(media,rows,start,end,cancel):
     with tempfile.TemporaryDirectory() as tmp:
         path=Path(tmp)/'assembly.mp4'
         run('ffmpeg','-v','error',*inputs,'-filter_complex',';'.join(filters),'-map','[v]','-map','[a]',
-            '-c:v','libx264','-preset','veryfast','-b:v','640k','-maxrate','850k','-bufsize','1M',
+            '-r','24','-c:v','libx264','-preset','veryfast','-b:v','640k','-maxrate','850k','-bufsize','1M',
             '-c:a','aac','-b:a','64k','-movflags','+faststart',str(path))
         return path.read_bytes()
 

@@ -1,12 +1,21 @@
-import json,os,re,zipfile
+"""Build a public release with no client configuration or local authentication files."""
+import os,re,json,zipfile
 from pathlib import Path
-FILES=['Premiere/manifest.json', 'Premiere/index.html', 'Premiere/panel.js', 'Premiere/Launch.cmd', 'app.py', 'background.py', 'bootstrap.py', 'directors.py', 'ears.py', 'engines.py', 'hardware.py', 'maintenance.py', 'pacing.py', 'performance.py', 'pipeline.py', 'reel.py', 'sound.py', 'team.py', 'timeline.py', 'graphics.jsx']
-src=Path("cutroom")
-v=json.loads((src/"Premiere/manifest.json").read_bytes())["version"]
-if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+",v) or "v"+v!=os.environ["GITHUB_REF_NAME"]:raise SystemExit("Tag and manifest version must agree")
-if ("Cutroom "+v) not in (src/"Premiere/panel.js").read_text(encoding="utf8"):raise SystemExit("Update panel version label")
-with zipfile.ZipFile("Cutroom-"+v+".zip","w",zipfile.ZIP_DEFLATED) as z:
-    for f in FILES:
-        data=(src/f).read_bytes()
-        if f.endswith(".py"):compile(data,f,"exec")
-        z.writestr(f,data)
+names=['Premiere/'+k for k in ('manifest.json','index.html','panel.js','Launch.cmd')]+[k+'.py' for k in 'app background bootstrap directors ears engines hardware maintenance pacing performance pipeline references reel sound team timeline'.split()]+['graphics.jsx']
+root=Path('cutroom')
+for k in names:
+    path=root/k
+    if not path.resolve().is_relative_to(root.resolve()) or path.is_symlink() or not path.is_file():raise ValueError(k)
+files={k:(root/k).read_bytes() for k in names}
+if sum(map(len,files.values()))>8*1024*1024:raise ValueError('Package too large')
+manifest=json.loads(files['Premiere/manifest.json'])
+v=manifest['version']
+if manifest['id']!='com.cutroom.studio.windows' or not re.fullmatch(r'(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})',v):raise ValueError('Check release version')
+if os.getenv('GITHUB_REF_TYPE')=='tag' and os.getenv('GITHUB_REF_NAME')!='v'+v:raise ValueError('Tag does not match manifest')
+if ('info.version!=="'+v+'"').encode() not in files['Premiere/panel.js']:raise ValueError('Update the version in panel.js')
+with zipfile.ZipFile('Cutroom-'+v+'.zip','w',zipfile.ZIP_DEFLATED) as z:
+    for k,b in files.items():
+        if k.endswith('.py'):compile(b,k,'exec')
+        z.writestr(k,b)
+Path('release-version.txt').write_text(v)
+print('Prepared Cutroom '+v)

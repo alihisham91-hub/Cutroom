@@ -3,12 +3,12 @@ from directors import assembly,check
 from timeline import probe,export,Path,math,json
 
 ROLES={
+ 'Footage Analyst':'Point to the strongest visible take, repetitions or coverage gaps. Never assume unused takes exist.',
  'Creative Director':'Audience, brand promise, concept and whether the final image earns the intended response.',
  'Director':'Performance, staging, screen direction, emotional beats and clarity of the action.',
- 'Footage Analyst':'Point to the strongest visible take, repetitions or coverage gaps. Never assume unused takes exist.',
+ 'Music & Sound Designer':'Plan mood, music energy, silence, dialogue-first mixing, transitions and purposeful effects. Suggest original or client-cleared music only. Do not quote songs. Distinguish measured levels from unheard sound.',
  'Assembly Editor':'Suggest a feasible shot order or alternate using only observed material. Preserve complete dialogue.',
  'Senior Editor':'Own rhythm, story structure, reaction timing, motivated cuts, sound bridges and edit feasibility in Premiere. Explain the tradeoff.',
- 'Music & Sound Designer':'Plan mood, music energy, silence, dialogue-first mixing, transitions and purposeful effects. Suggest original or client-cleared music only. Do not quote songs. Distinguish measured levels from unheard sound.',
  'Motion Graphics Designer':'Design restrained After Effects accents, typography, callouts and animated diagrams matched to meaning. Reserve the face and subtitle area. Respect Egyptian Arabic RTL, numbers and English brand names.',
  'Colorist':'Compare adjacent shots for apparent exposure, white balance, skin and product consistency. Propose a reference shot, Lumetri checks, waveform, RGB parade or vectorscope verification on originals. No fabricated measurements, LUTs or slider values.'
 }

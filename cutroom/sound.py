@@ -212,18 +212,20 @@ def write_wave(p,data):
         if sys.byteorder!='little':data.byteswap()
 
 def render(folder,media,cut,events,fps,total,stop):
-    samples=lambda f:round(f*48000/fps)
+    rate0=Fraction(media[cut[0]['id']]['fps'])
+    samples=lambda f:round(f*48000/rate0)
     mix=array.array('i',[0])*(2*samples(total))
     cursor=0
     for s in cut:
         if stop.is_set():raise ValueError('Stopped')
         m=media[s['id']];f=Fraction(m['fps']);base=round(s['a']*f)
-        nxt=cursor+round((round(s['b']*f)-base)*fps/f)
+        nxt=cursor+round((min(round(s['b']*f),m['frames'])-base)*rate0/f)
         if m['ch']:
             pcm=decode(m['path'],float(base/f),samples(nxt)-samples(cursor))
             start=samples(cursor)*2
             mix[start:start+len(pcm)]=array.array('i',pcm)
         cursor=nxt
+    if cursor!=total:raise ValueError('Picture and audio lengths disagree. Rebuild the cut.')
     for i,x in enumerate(events,1):
         if stop.is_set():raise ValueError('Stopped')
         start=samples(x['start'])
@@ -273,3 +275,4 @@ def build(state,opts,stop):
     report=dict(folder=str(folder),version=b['selected'],fps=fps,preview_db=atten,events=events,warnings=warnings)
     (folder/'Placement.json').write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding='utf8')
     state.update(mix=report,status='Audio handoff ready · '+str(len(events))+' clips')
+    if state.get('active') is not None:state['_runs'][state['active']]['mix']=report

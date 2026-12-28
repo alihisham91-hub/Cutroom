@@ -8,7 +8,7 @@ REPO='alihisham91-hub/Cutroom'
 API='/repos/'+REPO+'/releases'
 ID='com.cutroom.studio.windows'
 PANEL=['manifest.json','index.html','panel.js','Launch.cmd']
-FILES=['Premiere/'+s for s in PANEL]+[s+'.py' for s in 'app background bootstrap directors ears engines hardware maintenance pacing performance pipeline reel sound team timeline'.split()]+['graphics.jsx']
+FILES=['Premiere/'+s for s in PANEL]+[s+'.py' for s in 'app background bootstrap directors ears engines hardware maintenance pacing performance pipeline references reel sound team timeline'.split()]+['graphics.jsx']
 LIMIT=8*1024*1024
 def number(v):
     if not isinstance(v,str) or not re.fullmatch(r'(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})',v):raise ValueError('Invalid stable version')
@@ -22,12 +22,6 @@ def endpoint(root):
     port=int((root/'port.txt').read_text().strip())
     if not 1024<=port<=65535:raise ValueError('Invalid local port')
     return port
-def adobe():
-    for key in ('CommonProgramW6432','CommonProgramFiles','CommonProgramFiles(x86)'):
-        if os.getenv(key):
-            exe=Path(os.environ[key])/'Adobe/Adobe Desktop Common/RemoteComponents/UPI/UnifiedPluginInstallerAgent/UnifiedPluginInstallerAgent.exe'
-            if exe.is_file():return exe
-    raise RuntimeError('Adobe Unified Plugin Installer Agent missing. Repair Adobe Desktop Common.')
 def premiere():
     return any((p.info['name'] or '').lower()=='adobe premiere pro.exe' for p in psutil.process_iter(['name']))
 def fetch(path,binary=False):
@@ -49,14 +43,7 @@ def fetch(path,binary=False):
                 return body
             if r.status not in (401,403,404):raise ValueError('GitHub HTTP '+str(r.status))
         finally:c.close()
-        gh=shutil.which('gh')
-        if not gh and os.name=='nt':
-            loc=Path(os.environ['ProgramFiles'])/'GitHub CLI/gh.exe'
-            if loc.is_file():gh=str(loc)
-        if gh:
-            p=subprocess.run([gh,'api','--hostname','github.com',path,'-H','Accept: '+accept],stdin=subprocess.DEVNULL,capture_output=True,timeout=60,env=dict(os.environ,GH_PROMPT_DISABLED='1',GH_NO_UPDATE_NOTIFIER='1'))
-            if not p.returncode and len(p.stdout)<=LIMIT:return p.stdout
-        raise ValueError('No accessible stable release. For private repos sign in to GitHub CLI with gh auth login. Check repository access and rate limits.')
+        raise ValueError('No public stable release available. Check repository access, release publishing and GitHub limits.')
     raise ValueError('Too many redirects')
 def latest(root):
     obj=json.loads(fetch(API+'/latest'))
@@ -79,65 +66,78 @@ def unpack(body,item):
     return files
 def validate(files,v):
     m=json.loads(files['Premiere/manifest.json'])
+    if ('info.version!=="'+v+'"').encode() not in files['Premiere/panel.js']:raise ValueError('Panel script version mismatch')
     if m['id']!=ID or m['version']!=v or m['main']!='index.html' or m['host']['app']!='premierepro':raise ValueError('Wrong plugin identity or version')
     for f in FILES:
         if not files[f]:raise ValueError('Missing '+f)
         if f.endswith('.py'):compile(files[f],f,'exec')
 def log(root,msg):
     with (root/'updates.log').open('a',encoding='utf8') as f:print(time.ctime(),msg,file=f)
-def install(root,files,v,migrate=False):
+def registered():
+    base=Path(os.environ.get('CommonProgramW6432') or os.environ['CommonProgramFiles'])/'Adobe/UXP'
+    reg=(base/'PluginsInfo/v1/premierepro.json').read_text(encoding='utf-8-sig')
+    paths=[p for p in (base/'Plugins/External').glob(ID+'_*') if p.name in reg and re.fullmatch(re.escape(ID)+r'_\d+\.\d+\.\d+',p.name)]
+    if len(paths)!=1:raise ValueError('Expected one registered system panel. No changes made.')
+    return paths[0],base/'Cutroom-Updates/Apply.ps1'
+
+def digest(b):return hashlib.sha256(b).hexdigest()
+def baseline(files):return {k:digest(files[k]) for k in FILES}
+def verify_local(root):
+    dst,helper=registered()
+    if not helper.is_file():raise ValueError('Run the one-time updater setup.')
+    before=json.loads((root/'installed-hashes.json').read_bytes())
+    changed=[k for k in FILES if not (root/k).is_file() or digest((root/k).read_bytes())!=before.get(k)]
+    changed+=['Registered '+k for k in PANEL if not (dst/k).is_file() or digest((dst/k).read_bytes())!=before.get('Premiere/'+k)]
+    if changed:raise ValueError('Local edits detected. Update stopped to preserve '+', '.join(changed[:5]))
+    if endpoint(root)!=int((dst/'port.txt').read_text()) or (root/'pairing.key').read_text().strip()!=(dst/'session.txt').read_text().strip():
+        raise ValueError('Panel pairing mismatch. No changes made.')
+    return dst,helper
+
+def approve_panel(helper,sha):
+    if not re.fullmatch('[a-f0-9]{64}',sha):raise ValueError('Invalid digest')
+    ps=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+    # Elevate only the fixed, admin-installed panel helper. Do not run the engine as administrator.
+    command=r"""$ErrorActionPreference='Stop'
+$helper=Join-Path ([Environment]::GetFolderPath('CommonProgramFiles')) 'Adobe\UXP\Cutroom-Updates\Apply.ps1'
+$params='-NoProfile -NonInteractive -File "'+$helper+'" -Digest '+$env:CUTROOM_DIGEST
+$p=Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList $params -Verb RunAs -Wait -PassThru
+exit $p.ExitCode"""
+    result=subprocess.run([str(ps),'-NoProfile','-NonInteractive','-Command',command],cwd=ps.parent,env=dict(os.environ,CUTROOM_DIGEST=sha),capture_output=True)
+    if result.returncode:raise RuntimeError('Panel install declined or failed. Check Windows permission, public GitHub access and script policy.')
+
+def apply_release(root,files,item):
+    v=item['version']
     validate(files,v)
-    if not migrate and number(v)<=number(version(root)):raise ValueError('Updates must advance the installed version')
-    exe=adobe()
-    if premiere():raise ValueError('Close Premiere first')
-    if migrate:
-        with socket.socket() as s:
-            for port in range(47832,47864):
-                try:s.bind(('127.0.0.1',port));break
-                except OSError:continue
-            else:raise RuntimeError('No available Cutroom loopback port')
-        key=secrets.token_urlsafe(32)
-    else:
-        port=endpoint(root)
-        key=(root/'pairing.key').read_text().strip()
-    if not re.fullmatch('[A-Za-z0-9_-]{43}',key):raise ValueError('Invalid Cutroom pairing key')
-    with tempfile.TemporaryDirectory(dir=root) as tmp:
-        stage=Path(tmp)
-        (stage/'Premiere').mkdir()
-        for f in FILES:(stage/f).write_bytes(files[f])
-        (stage/'port.txt').write_text(str(port))
-        (stage/'pairing.key').write_text(key,encoding='ascii')
-        m=json.loads(files['Premiere/manifest.json'])
-        m['requiredPermissions']['network']['domains']=['http://127.0.0.1:'+str(port)]
-        with zipfile.ZipFile(stage/'Cutroom.ccx','w',zipfile.ZIP_DEFLATED) as z:
-            z.writestr('manifest.json',json.dumps(m))
-            for f in PANEL[1:]:z.writestr(f,files['Premiere/'+f])
-            z.writestr('session.txt',key);z.writestr('port.txt',str(port))
-        names=FILES+['port.txt','pairing.key','Cutroom.ccx']
-        backup=Path(tempfile.mkdtemp(prefix='backup-update-',dir=root))
-        (backup/'Premiere').mkdir()
-        for f in names:
-            if (root/f).exists():shutil.copy2(root/f,backup/f)
-        log(root,'Backup '+backup.name)
+    if number(v)<=number(version(root)):raise ValueError('Expected a newer release')
+    dst,helper=verify_local(root)
+    if premiere():raise ValueError('Premiere reopened')
+    if digest((root/'queued-update.zip').read_bytes())!=item['digest'].split(':')[1]:raise ValueError('Staged package changed')
+    backup=Path(tempfile.mkdtemp(prefix='backup-update-',dir=root))
+    (backup/'Premiere').mkdir()
+    names=FILES+['installed-hashes.json']
+    payload=dict(files,**{'installed-hashes.json':json.dumps(baseline(files)).encode()})
+    for k in names:shutil.copy2(root/k,backup/k)
+    log(root,'Local backup '+backup.name)
+    with tempfile.TemporaryDirectory(dir=root) as td:
+        tmp=Path(td);(tmp/'Premiere').mkdir()
+        for k,b in payload.items():(tmp/k).write_bytes(b)
         changed=[]
         try:
-            for f in names:
-                os.replace(stage/f,root/f);changed.append(f)
-            result=subprocess.run([str(exe),'/install',str(root/'Cutroom.ccx')],cwd=exe.parent,capture_output=True,text=True,errors='replace')
-            log(root,'UPIA '+str(result.returncode)+' '+(result.stdout+result.stderr)[:1500])
-            if result.returncode:raise RuntimeError('Adobe installer returned '+str(result.returncode))
+            verify_local(root)
+            if premiere():raise ValueError('Premiere reopened')
+            for k in names:
+                os.replace(tmp/k,root/k);changed.append(k)
+                if (root/k).read_bytes()!=payload[k]:raise ValueError('Write check failed for '+k)
+            approve_panel(helper,item['digest'].split(':')[1])
+            verify_local(root)
         except BaseException:
-            for f in reversed(changed):
-                if (backup/f).exists():shutil.copy2(backup/f,root/f)
-                else:(root/f).unlink(missing_ok=True)
-            log(root,'Restored local files. Verify Adobe registration separately.')
+            for k in reversed(changed):shutil.copy2(backup/k,root/k)
+            log(root,'Local files restored. Verify registered panel on next launch.')
             raise
-    log(root,'Installed local files '+v+' on loopback port '+str(port))
-    return port
 
 class Updates:
     def __init__(self,root=ROOT):
-        self.root=root;self.ready=None;self.queued=False;self.guard=threading.Lock()
+        self.root=root;self.ready=None;self.queued=False;self.installing=False;self.guard=threading.Lock()
     def record(self,msg):
         (self.root/'last-update.txt').write_text(msg,encoding='utf8')
         log(self.root,msg)
@@ -148,7 +148,9 @@ class Updates:
                 path=root/'last-update.txt'
                 return dict(current=version(root),repo=REPO,queued=self.queued,last=path.read_text(encoding='utf8') if path.exists() else '')
             if op=='cancel':
-                self.queued=False;self.ready=None;self.record('Update cancelled.');return {}
+                if self.installing:raise ValueError('Installation is in progress.')
+                if not self.queued:raise ValueError('No update is queued.')
+                self.queued=False;self.ready=None;(root/'queued-update.zip').unlink(missing_ok=True);self.record('Update cancelled.');return {}
             if self.queued:raise ValueError('Update already queued. Close Premiere or cancel.')
             if op=='check':
                 self.ready=None
@@ -157,29 +159,40 @@ class Updates:
             if op!='queue' or not self.ready or self.ready['version']!=data.get('version'):raise ValueError('Check for updates first.')
             if state['busy'] or not joblock.acquire(False):raise ValueError('Wait for Cutroom to finish processing.')
             try:
-                adobe()
+                verify_local(root)
                 item=self.ready
                 body=fetch(API+'/assets/'+str(item['id']),True)
                 files=unpack(body,item)
+                (root/'queued-update.zip').write_bytes(body)
                 self.record('Verified '+item['version']+'. Close Premiere to install.')
                 self.queued=True
                 threading.Thread(target=self.wait,args=(item,files,server,joblock),daemon=False).start()
                 return {'queued':True}
             finally:joblock.release()
     def wait(self,item,files,server,joblock):
+        result=None
         try:
             while True:
                 time.sleep(2)
                 with self.guard:
                     if not self.queued or self.ready is not item:return
                     if premiere() or not joblock.acquire(False):continue
+                    self.installing=True
                     break
             try:
                 server.shutdown();server.server_close()
-                install(self.root,files,item['version'])
-                self.record('Adobe installer returned success for '+item['version']+'. Verify the panel version.')
+                apply_release(self.root,files,item)
+                result='Installed and verified Cutroom '+item['version']+'. You can reopen Premiere.'
+                self.record(result)
             finally:joblock.release()
         except Exception as e:
-            self.record('Update failed · '+str(e)[:240])
+            result='Update failed · '+str(e)[:240]
+            self.record(result)
         finally:
-            if self.ready is item:self.queued=False
+            with self.guard:
+                if self.ready is item:
+                    self.installing=False;self.queued=False;self.ready=None
+                    (self.root/'queued-update.zip').unlink(missing_ok=True)
+            if result and os.name=='nt':
+                import ctypes
+                ctypes.windll.user32.MessageBoxW(None,result,'Cutroom update',0x10000)
