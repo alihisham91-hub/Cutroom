@@ -7,7 +7,7 @@ REPO='alihisham91-hub/Cutroom'
 API='/repos/'+REPO+'/releases'
 ID='com.cutroom.studio.windows'
 PANEL=['manifest.json','index.html','panel.js','Launch.cmd']
-FILES=['Premiere/'+s for s in PANEL]+[s+'.py' for s in 'app background bootstrap companion directors ears engines hardware maintenance pacing performance pipeline references reel sound team timeline'.split()]+['graphics.jsx']
+FILES=['Premiere/'+s for s in PANEL]+[s+'.py' for s in 'app background bootstrap companion directors ears engines hardware maintenance pacing performance pipeline references reel sound team timeline'.split()]+['graphics.jsx']+['Browser-Companion/'+s for s in ('manifest.json','background.js','content.js','popup.html','popup.js','README.md')]
 LIMIT=8*1024*1024
 def number(v):
     if not isinstance(v,str) or not re.fullmatch(r'(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})',v):raise ValueError('Invalid stable version')
