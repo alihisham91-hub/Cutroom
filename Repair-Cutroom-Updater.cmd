@@ -1,9 +1,9 @@
 @echo off
 setlocal
 title Cutroom updater repair
-set "ROOT=%LOCALAPPDATA%\\Cutroom"
-set "PY=%ROOT%\\.runtime\\Scripts\\python.exe"
-set "SCRIPT=%TEMP%\\cutroom-updater-repair.py"
+set "ROOT=%LOCALAPPDATA%\Cutroom"
+set "PY=%ROOT%\.runtime\Scripts\python.exe"
+set "SCRIPT=%TEMP%\cutroom-updater-repair.py"
 if not exist "%PY%" (
   echo Cutroom bundled Python was not found.
   echo Expected: %PY%
@@ -17,7 +17,7 @@ if errorlevel 1 (
   exit /b 1
 )
 echo Downloading the pinned Cutroom updater repair...
-curl.exe --fail --location --silent --show-error "https://raw.githubusercontent.com/alihisham91-hub/Cutroom/fix/updater-2.7.2-migration/updater_repair.py" --output "%SCRIPT%"
+curl.exe --fail --location --silent --show-error "https://raw.githubusercontent.com/alihisham91-hub/Cutroom/d5636ecf3edba9aa55fad03d18125f2a02d13d60/updater_repair.py" --output "%SCRIPT%"
 if errorlevel 1 (
   echo Download failed. No Cutroom files were changed.
   pause
