@@ -345,7 +345,9 @@ class Handler(BaseHTTPRequestHandler):
         companion_route=self.path.startswith('/companion/')
         if not self.local_host():return self.send_error(403)
         if companion_route:
-            if self.path not in ('/companion/connect','/companion/next','/companion/ingest') or not companion.authorized(self.headers.get('X-Cutroom-Companion','')):
+            if self.path not in ('/companion/connect','/companion/next','/companion/ingest'):
+                return self.send_error(403)
+            if self.path!='/companion/connect' and not companion.authorized(self.headers.get('X-Cutroom-Companion','')):
                 return self.send_error(403)
             origin=self.headers.get('Origin','')
             if origin.startswith('chrome-extension://'):
