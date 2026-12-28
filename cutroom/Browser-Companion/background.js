@@ -2,7 +2,7 @@ const BASE="http://127.0.0.1:47832";
 let running=false;
 async function cfg(){return await chrome.storage.local.get(["token","enabled"])}
 async function api(path,body,token){const r=await fetch(BASE+path,{method:"POST",headers:{"Content-Type":"application/json","X-Cutroom-Companion":token||""},body:JSON.stringify(body||{})});if(!r.ok)throw new Error("Cutroom connection failed ("+r.status+")");return r.json()}
-async function poll(){if(running)return;running=true;try{const c=await cfg();if(!c.token||!c.enabled)return;const cmd=await api("/companion/next",{},c.token);if(cmd){await chrome.tabs.create({url:cmd.url,active:true});await new Promise(r=>setTimeout(r,5500));const tabs=await chrome.tabs.query({active:true,lastFocusedWindow:true});if(tabs[0]?.id)chrome.tabs.sendMessage(tabs[0].id,{type:"CUTROOM_SCAN",platform:cmd.platform}).catch(()=>{});}}catch(e){console.warn("Cutroom companion:",e.message)}finally{running=false}}
+async function poll(){if(running)return;running=true;try{const c=await cfg();if(!c.token||!c.enabled)return;const cmd=await api("/companion/next",{},c.token);if(cmd){const tab=await chrome.tabs.create({url:cmd.url,active:true});await new Promise(r=>setTimeout(r,6500));if(tab?.id)chrome.tabs.sendMessage(tab.id,{type:"CUTROOM_SCAN",platform:cmd.platform}).catch(()=>{});}}catch(e){console.warn("Cutroom companion:",e.message)}finally{running=false}}
 chrome.alarms.create("cutroom-poll",{periodInMinutes:0.08});
 chrome.alarms.onAlarm.addListener(poll);
 chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
