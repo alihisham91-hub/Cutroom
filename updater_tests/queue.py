@@ -8,7 +8,7 @@ def denied(f):
     raise AssertionError('expected rejection')
 with tempfile.TemporaryDirectory() as td:
     d=Path(td);r=d/'engine';p=d/'registered';h=d/'Apply.py'
-    (r/'Premiere').mkdir(parents=True);p.mkdir();h.write_text("test")
+    (r/'Premiere').mkdir(parents=True);(r/'Browser-Companion').mkdir();p.mkdir();h.write_text("test")
     old={k:Path(k).read_bytes() for k in m.FILES}
     for k,b in old.items():(r/k).write_bytes(b)
     for k in m.PANEL:(p/k).write_bytes(old['Premiere/'+k])
