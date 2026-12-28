@@ -247,6 +247,15 @@ def approve_panel(helper,sha,setup=False):
     code=elevate(exe,args,helper.parent)
     if code:raise RuntimeError('Panel helper stopped (code '+str(code)+'). See the Windows error dialog.')
 
+def check_runtime(root,names):
+    exe=root/'.runtime/Scripts/python.exe'
+    if os.name!='nt' or not exe.is_file():return
+    probe='import pathlib,sys\nfor name in sys.argv[1:]: pathlib.Path(name).read_bytes()'
+    result=subprocess.run([str(exe),'-I','-S','-B','-c',probe,*names],cwd=root,
+                          capture_output=True,timeout=30)
+    if result.returncode:
+        raise RuntimeError('Engine runtime cannot read the update. '+result.stderr.decode(errors='replace')[-350:])
+
 def apply_release(root,files,item,setup=False):
     v=item['version']
     validate(files,v)
@@ -264,27 +273,31 @@ def apply_release(root,files,item,setup=False):
         if before[k] is not None:
             saved=backup/k;saved.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(source,saved)
     log(root,'Local backup '+backup.name)
-    with tempfile.TemporaryDirectory(dir=root) as td:
-        tmp=Path(td)
-        for k,b in payload.items():
-            staged=tmp/k;staged.parent.mkdir(parents=True,exist_ok=True);staged.write_bytes(b)
-        changed=[]
-        try:
-            verify_local(root,setup)
-            if premiere():raise ValueError('Premiere reopened')
-            for k in names:
-                target=root/k;target.parent.mkdir(parents=True,exist_ok=True)
-                os.replace(tmp/k,target);changed.append(k)
-                if target.read_bytes()!=payload[k]:raise ValueError('Write check failed for '+k)
-            approve_panel(helper,item['digest'].split(':')[1],setup)
-        except BaseException:
-            for k in reversed(changed):
-                target=root/k
-                if before[k] is None:target.unlink(missing_ok=True)
-                else:
-                    target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(backup/k,target)
-            log(root,'Local files restored. Verify registered panel on next launch.')
-            raise
+    # A rename across directories can retain a private staging DACL on NTFS.
+    # Create each replacement beside its destination, including during rollback.
+    changed=[]
+    try:
+        verify_local(root,setup)
+        if premiere():raise ValueError('Premiere reopened')
+        for k in names:
+            target=root/k
+            safe(target)
+            target.parent.mkdir(parents=True,exist_ok=True)
+            write_atomic(target,payload[k])
+            changed.append(k)
+            if target.read_bytes()!=payload[k]:raise ValueError('Write check failed for '+k)
+        check_runtime(root,names)
+        approve_panel(helper,item['digest'].split(':')[1],setup)
+    except BaseException:
+        failed=[]
+        for k in reversed(changed):
+            try:
+                if before[k] is None:(root/k).unlink(missing_ok=True)
+                else:write_atomic(root/k,before[k])
+            except OSError:failed.append(k)
+        if failed:raise RuntimeError('Incomplete rollback: '+', '.join(failed)+' Backup: '+str(backup))
+        log(root,'Local files restored. Verify registered panel on next launch.')
+        raise
 
     # A committed panel must keep its matching engine even if a final read fails.
     verify_local(root)

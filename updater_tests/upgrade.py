@@ -25,13 +25,16 @@ def upgrade(v,setup=False,fail=False):
         with patch.object(m,'__file__',m.__file__ if setup else str(helper)):
             m.panel_install(panel,helper,files,v,setup)
     def write(path,data):
-        if fail and path.name=='panel.js' and data==files['Premiere/panel.js']:raise OSError('locked')
+        if path==r/'background.py':seen.append(path)
+        if fail and path==panel/'panel.js' and data==files['Premiere/panel.js']:raise OSError('locked')
         atomic(path,data)
+    seen=[]
     with patch.object(m,'registered',return_value=(panel,helper)),patch.object(m,'premiere',return_value=False),patch.object(m,'approve_panel',approve),patch.object(m,'write_atomic',write):
         try:m.apply_release(r,m.unpack(archive,item),item,setup)
         except OSError as exc:
             assert fail and str(exc)=='locked'
         else:assert not fail
+        assert seen==[r/'background.py']*(2 if fail else 1)
         m.verify_local(r,setup=setup and fail)
         assert m.version(r)==(old if fail else v)
         assert (panel/'session.txt').read_bytes()==(r/'pairing.key').read_bytes()
@@ -39,7 +42,7 @@ def upgrade(v,setup=False,fail=False):
         assert helper.exists()==(not setup or not fail)
 
 atomic=m.write_atomic
-for start in ['2.7.0','2.7.1','2.7.2']:
+for start in ['2.7.0','2.7.1','2.7.2','3.0.20']:
     with tempfile.TemporaryDirectory() as td:
         d=Path(td);r=d/'engine';panel=d/'registered';up=d/'updates';helper=up/'Apply.py'
         (r/'Premiere').mkdir(parents=True);(r/'Browser-Companion').mkdir();panel.mkdir();up.mkdir()
