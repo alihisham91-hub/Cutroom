@@ -68,9 +68,10 @@ def ingest(data):
             parsed=urlsplit(url);host=(parsed.hostname or "").lower().removeprefix("www.");path=parsed.path
         except ValueError:continue
         if parsed.scheme!="https" or parsed.username or parsed.password:continue
-        if not ((platform=="instagram" and host=="instagram.com" and re.match(r"^/(reel|reels|p)/",path)) or
-                (platform=="tiktok" and host=="tiktok.com" and re.match(r"^/@[\\w.-]+/video/\\d+",path)) or
-                (platform=="youtube" and host in ("youtube.com","youtu.be") and ("/shorts/" in path or (path=="/watch" and parsed.query))):continue
+        valid=(platform=="instagram" and host=="instagram.com" and re.match(r"^/(reel|reels|p)/",path))
+        valid=valid or (platform=="tiktok" and host=="tiktok.com" and re.match(r"^/@[\w.-]+/video/\d+",path))
+        valid=valid or (platform=="youtube" and host in ("youtube.com","youtu.be") and ("/shorts/" in path or (path=="/watch" and bool(parsed.query))))
+        if not valid:continue
         image=str(row.get("screenshot",""))
         if image and (not image.startswith("data:image/jpeg;base64,") or len(image)>1800000):image=""
         clean.append({"id":secrets.token_hex(6),"url":url,"source":{"instagram":"Instagram","tiktok":"TikTok","youtube":"YouTube"}[platform],
