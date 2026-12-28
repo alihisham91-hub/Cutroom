@@ -2,21 +2,28 @@ const BASE="http://127.0.0.1:47832";
 let running=false,watching=false;
 async function cfg(){return await chrome.storage.local.get(["token","enabled"])}
 async function api(path,body,token){const r=await fetch(BASE+path,{method:"POST",headers:{"Content-Type":"application/json","X-Cutroom-Companion":token||""},body:JSON.stringify(body||{})});if(!r.ok)throw new Error("Cutroom connection failed ("+r.status+")");return r.json()}
-async function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
-async function watchPosts(rows,platform,token){
- if(watching)return;watching=true;
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function waitTab(tabId,timeout=18000){
+ const end=Date.now()+timeout;
+ while(Date.now()<end){try{const tab=await chrome.tabs.get(tabId);if(tab.status==="complete")return true}catch(_){return false}await wait(350)}
+ return false;
+}
+async function watchPosts(rows,platform,token,searchTabId){
+ if(watching)return;watching=true;let tabId=null;
  try{
   for(const item of rows.slice(0,12)){
-   const tab=await chrome.tabs.create({url:item.url,active:true});
-   await wait(6500);
-   if(!tab?.id)continue;
-   try{await chrome.tabs.sendMessage(tab.id,{type:"CUTROOM_WATCH",platform})}catch(_){await api("/companion/ingest",{platform,items:[{...item,watchIssue:"Content script unavailable"}]},token);continue}
-   const deadline=Date.now()+45000;
-   let done=false;
+   if(!tabId){const tab=await chrome.tabs.create({url:item.url,active:true});tabId=tab.id}
+   else await chrome.tabs.update(tabId,{url:item.url,active:true});
+   if(!tabId||!await waitTab(tabId))continue;
+   await wait(2200);
+   try{await chrome.tabs.sendMessage(tabId,{type:"CUTROOM_WATCH",platform})}
+   catch(_){await api("/companion/ingest",{platform,items:[{...item,watchIssue:"Content script unavailable on this post"}]},token);continue}
+   await chrome.storage.session.remove("watchResult");
+   const deadline=Date.now()+45000;let done=false;
    while(Date.now()<deadline&&!done){
-    await wait(1000);
+    await wait(900);
     const state=await chrome.storage.session.get("watchResult");
-    if(state.watchResult&&state.watchResult.url===item.url){
+    if(state.watchResult){
      const result=state.watchResult;await chrome.storage.session.remove("watchResult");
      await api("/companion/ingest",{platform,items:[result]},token);done=true;
     }
@@ -24,14 +31,17 @@ async function watchPosts(rows,platform,token){
    if(!done)await api("/companion/ingest",{platform,items:[{...item,watchIssue:"Playback timed out or was blocked"}]},token);
    await wait(700);
   }
- }finally{watching=false}
+ }finally{
+  watching=false;
+  if(searchTabId){try{await chrome.tabs.remove(searchTabId)}catch(_){}}
+ }
 }
 async function poll(){
  if(running)return;running=true;
  try{
   const c=await cfg();if(!c.token||!c.enabled)return;
   const cmd=await api("/companion/next",{},c.token);
-  if(cmd){const tab=await chrome.tabs.create({url:cmd.url,active:true});await wait(6500);if(tab?.id)chrome.tabs.sendMessage(tab.id,{type:"CUTROOM_SCAN",platform:cmd.platform}).catch(()=>{});}
+  if(cmd){const tab=await chrome.tabs.create({url:cmd.url,active:true});if(tab?.id&&await waitTab(tab.id)){await wait(1800);chrome.tabs.sendMessage(tab.id,{type:"CUTROOM_SCAN",platform:cmd.platform}).catch(()=>{});}}
  }catch(e){console.warn("Cutroom companion:",e.message)}finally{running=false}
 }
 chrome.alarms.create("cutroom-poll",{periodInMinutes:0.08});
@@ -53,13 +63,11 @@ chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
    const rows=(msg.items||[]).map((x,i)=>({...x,screenshot:i===0?shot:""}));
    const r=await api("/companion/ingest",{platform:msg.platform,items:rows},c.token);
    reply({ok:true,...r});
-   if(rows.length)watchPosts(rows,msg.platform,c.token).catch(e=>console.warn("Cutroom watch queue:",e.message));
+   if(rows.length)watchPosts(rows,msg.platform,c.token,sender.tab?.id).catch(e=>console.warn("Cutroom watch queue:",e.message));
    return;
   }
   if(msg.type==="CUTROOM_WATCH_RESULT"){
-   const c=await cfg();if(!c.token)throw Error("Pair the extension first.");
-   await chrome.storage.session.set({watchResult:msg.item});
-   reply({ok:true});return;
+   await chrome.storage.session.set({watchResult:msg.item});reply({ok:true});return;
   }
   if(msg.type==="CUTROOM_DISCONNECT"){
    const c=await cfg();if(c.token)await api("/companion/disconnect",{},c.token);
