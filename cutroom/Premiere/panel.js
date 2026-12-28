@@ -694,6 +694,8 @@ p(companionBox,"Search in your signed-in Edge session, open discovered posts, at
 let companionCode="";
 const companionStatus=p(companionBox,"Not paired · install the companion extension first.","muted");
 const companionResults=el(companionBox,"div");
+check(companionBox,"companionRights","I authorize Cutroom to analyze the captured visible frames locally on this PC.");
+field(companionBox,"companionNotes","Analysis direction / what to look for","Analyze hook, shot changes, camera movement, pacing, captions, visual effects, color and ending. Report only details supported by captured frames.","long");
 btn(companionBox,"Pair browser extension",async()=>{
  const result=await api("companion/pair");companionCode=result.code;
  companionStatus.textContent="One-time pairing code: "+companionCode+" · expires in 5 minutes. Open the Edge extension popup and enter this code.";
@@ -713,8 +715,6 @@ btn(companionBox,"Refresh discovered posts",async()=>{
   btn(c,"Open original post",()=>openWeb(x.url,"Review this social video in your signed-in Edge session."));
   check(c,"companion"+x.id,"Select this video");
  }
- check(companionBox,"companionRights","I authorize Cutroom to analyze the captured visible frames locally on this PC.");
- field(companionBox,"companionNotes","Analysis direction / what to look for","Analyze hook, shot changes, camera movement, pacing, captions, visual effects, color and ending. Report only details supported by captured frames.","long");
  if(result.items.length)btn(companionResults,"Analyze selected videos locally",()=>{
   const ids=result.items.filter(x=>yes("companion"+x.id)).map(x=>x.id);
   if(!ids.length)throw Error("Select at least one video.");
