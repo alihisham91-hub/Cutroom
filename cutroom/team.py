@@ -139,7 +139,7 @@ def sample_tools(pool,media,data,cancel,state):
       dict(samples=[[x['shot'],x['meanRGB'],x['meanLuma'],x['lumaSD'],x['shadowPct'],x['highlightPct']] for x in samples],limit=scope+'48x32 decoded mean RGB and luma deviation. Compare on original scopes. No automatic grade.')]
     role_tools=dict(zip(ROLES,tools))
     for role in ('Footage Analyst','Creative Director','Director','Assembly Editor','Senior Editor','Motion Graphics Designer'):
-        role_tools[role]['connectedStoryGraph']=graph
+        role_tools[role]['connectedStoryGraph']=graph['agentView']
         role_tools[role]['techniqueHypotheses']=graph['techniqueHypotheses'][:40]
     warnings.extend(temporal_warnings+speech_warnings+stem_warnings+semantic_warnings)
     state['temporalAnalysis']=temporal
