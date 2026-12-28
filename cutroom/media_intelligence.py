@@ -93,21 +93,30 @@ def inspect(path,start=0,duration=None,cancel=None,detail="standard"):
         warnings.append("OpenCV not installed; optical-flow camera-motion estimates skipped.")
     except Exception as e:
         _check(cancel);warnings.append("Optical flow unavailable: "+str(e)[:120])
-    # OCR runs on a sparse subset to keep the pass bounded.
+    # OCR runs on a sparse subset. FFmpeg provides the frame fallback when OpenCV is absent.
     tess=shutil.which("tesseract")
-    if tess and frames:
+    if tess:
+        cap=None;cv2=None
         try:
-            import cv2
-            cap=cv2.VideoCapture(str(p))
-            picks=sorted({round(i*(len(stamps)-1)/min(12,len(stamps)-1)) for i in range(min(12,len(stamps)))})
+            import cv2 as cv
+            cv2=cv;cap=cv2.VideoCapture(str(p))
+        except Exception:pass
+        try:
+            picks=sorted({round(i*(len(stamps)-1)/max(1,min(12,len(stamps)-1))) for i in range(min(12,len(stamps)))})
             languages=capabilities()["ocrLanguages"]
             language="+".join(x for x in ("eng","ara") if x in languages) or "eng"
             if language=="eng" and "eng" not in languages:language=languages[0] if languages else ""
             for ix in picks:
-                _check(cancel);t=stamps[ix];cap.set(cv2.CAP_PROP_POS_MSEC,t*1000);ok,frame=cap.read()
-                if not ok:continue
+                _check(cancel);t=stamps[ix]
                 with tempfile.TemporaryDirectory(prefix="Cutroom-OCR-") as folder:
-                    image=Path(folder)/"frame.png";cv2.imwrite(str(image),frame)
+                    image=Path(folder)/"frame.png"
+                    if cap is not None and cap.isOpened():
+                        cap.set(cv2.CAP_PROP_POS_MSEC,t*1000);ok,frame=cap.read()
+                        if not ok:continue
+                        cv2.imwrite(str(image),frame)
+                    else:
+                        run("ffmpeg","-nostdin","-v","error","-ss",str(start+t),"-i",str(p),"-frames:v","1","-vf","scale=960:-2",str(image))
+                    if not image.is_file() or image.stat().st_size==0:continue
                     cmd=[tess,str(image),"stdout","tsv"]
                     if language:cmd+=["-l",language]
                     result=tool(cmd,timeout=20)
@@ -120,11 +129,12 @@ def inspect(path,start=0,duration=None,cancel=None,detail="standard"):
                             except ValueError:confidence=0
                             if confidence>=35:words.append(cols[11].strip())
                     text=" ".join(words)[:500]
-                    if text:ocr.append({"time":t,"text":text,"language":language or "default","limit":"OCR is fallible; verify spelling, Arabic RTL and reading order."})
-            cap.release()
+                    if text:ocr.append({"time":round(start+t,3),"text":text,"language":language or "default","limit":"OCR is fallible; verify spelling, Arabic RTL and reading order."})
         except Exception as e:
             _check(cancel);warnings.append("OCR pass incomplete: "+str(e)[:120])
-    elif not tess:warnings.append("Tesseract not installed; typography OCR skipped.")
+        finally:
+            if cap is not None:cap.release()
+    else:warnings.append("Tesseract not installed; typography OCR skipped.")
     return {"duration":round(duration,3),"sampleRate":round(fps,3),"temporalSamples":len(frames),
       "sceneChanges":cuts,"sceneChangeCount":len(cuts),"blackIntervals":black,"opticalFlow":motion,
       "motionSummary":_summarize_motion(motion),"onScreenText":ocr,"toolCapabilities":capabilities(),
