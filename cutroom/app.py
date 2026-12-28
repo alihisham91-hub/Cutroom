@@ -325,20 +325,31 @@ def analyze_companion(data):
         with tempfile.TemporaryDirectory(prefix='Cutroom-browser-') as folder:
             folder=Path(folder)
             count=0
-            for i,frame in enumerate(frames[:8]):
+            for i,frame in enumerate(frames[:24]):
                 if cancel.is_set():raise ValueError('Stopped by editor.')
                 raw=str(frame.get('image',''))
                 if not raw.startswith('data:image/jpeg;base64,'):continue
                 try:payload=base64.b64decode(raw.split(',',1)[1],validate=True)
                 except (ValueError,TypeError):continue
-                if len(payload)>320000:continue
+                if len(payload)>140000:continue
                 (folder/f'frame-{count:02d}.jpg').write_bytes(payload);count+=1
             if count<3:
                 results.append(dict(id=item['id'],url=item['url'],status='Skipped',reason='Not enough valid JPEG frames.'))
                 continue
             video=folder/'browser-reference.mp4'
-            run('ffmpeg','-hide_banner','-loglevel','error','-nostdin','-y','-framerate','1','-i',str(folder/'frame-%02d.jpg'),
-                '-vf','scale=960:-2:force_divisible_by=2','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-r','1',str(video))
+            # Preserve the observed source timestamps between captured browser frames.
+            ordered=sorted((x for x in frames[:24] if isinstance(x,dict)),key=lambda x:float(x.get('time',0)))
+            concat=[]
+            for i in range(count):
+                stamp=max(0,float(ordered[i].get('time',i))) if i<len(ordered) else float(i)
+                nxt=max(stamp+.04,float(ordered[i+1].get('time',stamp+.5))) if i+1<len(ordered) else stamp+.04
+                image=(folder/f'frame-{i:02d}.jpg').resolve().as_posix()
+                concat.extend(["file '"+image.replace("'","'\\''")+"'",'duration '+str(min(8,max(.04,nxt-stamp)))])
+            last=(folder/f'frame-{count-1:02d}.jpg').resolve().as_posix()
+            concat.append("file '"+last.replace("'","'\\''")+"'")
+            listing=folder/'frames.txt';listing.write_text('\\n'.join(concat)+'\\n',encoding='utf8')
+            run('ffmpeg','-hide_banner','-loglevel','error','-nostdin','-y','-f','concat','-safe','0','-i',str(listing),
+                '-vf','scale=960:-2:force_divisible_by=2','-fps_mode','vfr','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p',str(video))
             social=dict(id=item['id'],url=item['url'],source=item['source'],title=item.get('title',''),
                         author=item.get('author',''),date=item.get('date',''),views=item.get('views',''))
             state['social']={'topic':topic,'items':[social],'issues':[],'patterns':[],'provider':'browser'}
