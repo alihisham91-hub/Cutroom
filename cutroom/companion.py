@@ -1,6 +1,6 @@
 """Paired browser companion: user-session discovery, visible-page evidence, no media downloads."""
 import secrets, threading, time, re
-from urllib.parse import quote
+from urllib.parse import quote,urlsplit
 
 _lock=threading.Lock()
 _pair_code=None
@@ -64,10 +64,13 @@ def ingest(data):
     for row in rows[:30]:
         if not isinstance(row,dict):continue
         url=str(row.get("url",""))[:1000]
-        host=re.sub(r"^www\.","",(url.split("/")[2] if url.startswith("https://") and len(url.split("/"))>2 else "").lower())
-        if not ((platform=="instagram" and host=="instagram.com" and re.match(r"^/(reel|reels|p)/",url.split(host,1)[-1])) or
-                (platform=="tiktok" and host=="tiktok.com" and "/video/" in url) or
-                (platform=="youtube" and host in ("youtube.com","youtu.be") and ("shorts/" in url or "watch?v=" in url))):continue
+        try:
+            parsed=urlsplit(url);host=(parsed.hostname or "").lower().removeprefix("www.");path=parsed.path
+        except ValueError:continue
+        if parsed.scheme!="https" or parsed.username or parsed.password:continue
+        if not ((platform=="instagram" and host=="instagram.com" and re.match(r"^/(reel|reels|p)/",path)) or
+                (platform=="tiktok" and host=="tiktok.com" and re.match(r"^/@[\\w.-]+/video/\\d+",path)) or
+                (platform=="youtube" and host in ("youtube.com","youtu.be") and ("/shorts/" in path or (path=="/watch" and parsed.query))):continue
         image=str(row.get("screenshot",""))
         if image and (not image.startswith("data:image/jpeg;base64,") or len(image)>1800000):image=""
         clean.append({"id":secrets.token_hex(6),"url":url,"source":{"instagram":"Instagram","tiktok":"TikTok","youtube":"YouTube"}[platform],
