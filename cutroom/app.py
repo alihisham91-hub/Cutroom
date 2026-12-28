@@ -39,7 +39,7 @@ def proxy(m,a,d):
 import performance as perf
 import maintenance
 updates=maintenance.Updates()
-import reel,references
+import reel,references,companion
 import sound
 import ears
 from engines import Engine,ollama,LOCAL
@@ -322,6 +322,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header('Content-Type',kind);self.send_header('Cache-Control','no-store')
         self.send_header('Content-Length',str(len(data)));self.send_header('X-Frame-Options','DENY')
+        origin=getattr(self,'_companion_origin',None)
+        if origin:
+            self.send_header('Access-Control-Allow-Origin',origin)
+            self.send_header('Vary','Origin')
         self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; frame-ancestors 'none'")
         self.end_headers();self.wfile.write(data)
     def local_host(self):
@@ -331,10 +335,55 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/cutroom-identity' and self.local_host():
             return self.reply(dict(id=maintenance.ID,version=maintenance.version(ROOT)))
         self.send_error(404)
+    def do_OPTIONS(self):
+        if not self.local_host():return self.send_error(403)
+        origin=self.headers.get('Origin','')
+        if not origin.startswith('chrome-extension://'):return self.send_error(403)
+        self.send_response(204)
+        self.send_header('Access-Control-Allow-Origin',origin)
+        self.send_header('Access-Control-Allow-Methods','POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers','Content-Type, X-Cutroom-Companion')
+        self.send_header('Access-Control-Max-Age','600')
+        self.end_headers()
     def do_POST(self):
-        if not self.local_host() or self.headers.get('X-Cut')!=token:return self.send_error(403)
+        companion_route=self.path in ('/companion/connect','/companion/next','/companion/ingest','/companion/disconnect')
+        if not self.local_host():return self.send_error(403)
+        if companion_route:
+            if self.path not in ('/companion/connect','/companion/next','/companion/ingest'):
+                return self.send_error(403)
+            if self.path!='/companion/connect' and not companion.authorized(self.headers.get('X-Cutroom-Companion','')):
+                return self.send_error(403)
+            origin=self.headers.get('Origin','')
+            if origin.startswith('chrome-extension://'):
+                self._companion_origin=origin
+            else:return self.send_error(403)
+        elif self.headers.get('X-Cut')!=token:return self.send_error(403)
         try:
             data=json.loads(self.rfile.read(min(5000000,int(self.headers['Content-Length']))))
+            if self.path=='/companion/connect':return self.reply(companion.connect(data))
+            if self.path=='/companion/next':return self.reply(companion.next_command() or {})
+            if self.path=='/companion/ingest':return self.reply(companion.ingest(data))
+            if self.path=='/companion/disconnect':
+                companion.revoke(self.headers.get('X-Cutroom-Companion',''));return self.reply({'status':'disconnected'})
+            if self.path=='/companion/pair':
+                with lock:return self.reply(companion.pair())
+            if self.path=='/companion/search':
+                with lock:return self.reply(companion.enqueue(data))
+            if self.path=='/companion/status':
+                with lock:return self.reply(companion.status())
+            if self.path=='/companion/screenshots':
+                with lock:return self.reply(companion.get_screenshots(data.get('ids',[])))
+            if self.path=='/companion/save':
+                if not isinstance(data.get('ids'),list) or not data['ids'] or not str(data.get('notes','')).strip():raise ValueError('Select posts and add review notes.')
+                rows=companion.selected_rows(data['ids'])
+                if not rows:raise ValueError('Selected browser references expired. Discover them again.')
+                saved=[]
+                for row in rows:
+                    saved.append(references.add(dict(name=(row['source']+' · '+(row.get('title') or 'Social reference'))[:180],kind='social',
+                      notes=(str(data['notes'])+' · '+str(row.get('observation','')))[:800],stats={},
+                      links=[dict(url=row['url'],source=row['source'],date=row.get('date') or 'Undated',title=row.get('title') or 'Browser-discovered video')],
+                      expires=time.time()+7*86400)))
+                return self.reply(dict(ids=saved,count=len(saved)))
             if self.path=='/state' and not state['busy']:return self.reply({k:v for k,v in state.copy().items() if not k.startswith('_')})
             if self.path=='/resources':return self.reply(dict(perf.status(data.get('performance')),busy=state['busy']))
             if self.path=='/panel':return self.reply(panel_status())

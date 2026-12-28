@@ -120,8 +120,8 @@ async function connect(){
   if(!/^[0-9]{4,5}$/.test(port)||+port>65535||+port<1024)throw Error("Bad local port");
   if(port!=="47832")throw Error("Unexpected engine port. Check port.txt in both installations.");
   const info=await identify(port);
-  if(info.version!=="2.8.0")throw Error("Panel 2.8.0 requires engine 2.8.0. Found "+info.version);
-  $("status").textContent="Matched engine 2.8.0 · "+port;
+  if(info.version!=="3.0.0")throw Error("Panel 3.0.0 requires engine 3.0.0. Found "+info.version);
+  $("status").textContent="Matched engine 3.0.0 · "+port;
   const session=entries.find(f=>f.name==="session.txt");
   if(!session)throw Error("Pairing file missing. Reinstall Cutroom.");
   key=(await session.read()).trim();
@@ -171,7 +171,7 @@ function details(a,label,obj){
 }
 btn($("bar"),"Refresh",poll);btn($("bar"),"Stop",async()=>{await api("stop");note("Stop requested. Waiting for cleanup.")});
 const E=pages.Engine,M=pages.Media,B=pages.Brief,S=pages.Sound,T=pages.Edit,R=pages.Review,D=pages.Deliver;
-title(E,"01   /   Local engine · Cutroom 2.8.0");
+title(E,"01   /   Local engine · Cutroom 3.0.0");
 let bar=line(E);btn(bar,"Start engine",launch,true);btn(bar,"Connect",connect);
 p(E,"Automatic startup enabled. If blocked, run Start.cmd from %LOCALAPPDATA%/Cutroom and connect.","muted");
 btn(E,"Shut down engine",async()=>{
@@ -687,6 +687,38 @@ btn(socialBox,"Add direction to brief",()=>{
  if(!value("trendTopic"))throw Error("Enter a video type.");
  controls.focus.value=(value("focus")+"\nVideo type and format · "+value("trendTopic")).trim();
  note("Added to Brief. Recheck any existing story plan.")
+});
+const companionBox=card(socialBox);
+title(companionBox,"Cutroom 3.0 · Browser Companion");
+p(companionBox,"Search Instagram Reels, TikTok videos and YouTube Shorts in your existing signed-in browser. The extension reads visible links and page text and captures one viewport screenshot per search page. The current agent workflow uses the collected metadata and your review notes; full video playback analysis is a later integration. It never downloads platform video files. Review results before adding them to the reference library.","muted");
+let companionCode="";
+const companionStatus=p(companionBox,"Not paired · install the companion extension first.","muted");
+const companionResults=el(companionBox,"div");
+btn(companionBox,"Pair browser extension",async()=>{
+ const result=await api("companion/pair");companionCode=result.code;
+ companionStatus.textContent="One-time pairing code: "+companionCode+" · expires in 5 minutes. Open the extension popup and enter this code.";
+});
+btn(companionBox,"Start browser discovery",async()=>{
+ if(!companionCode)throw Error("Pair the browser extension first.");
+ const topic=value("trendTopic");if(!topic)throw Error("Enter the video type above first.");
+ const result=await api("companion/search",{topic,platforms:["instagram","tiktok","youtube"],market:value("market"),days:value("days")});
+ companionStatus.textContent="Queued "+result.queued+" platform searches. Keep the browser open and signed in.";
+});
+btn(companionBox,"Refresh discovered posts",async()=>{
+ const result=await api("companion/status");clear(companionResults);
+ companionStatus.textContent=result.status+" · "+result.items.length+" posts · "+result.queued+" queued · "+result.screenshots+" viewport captures";
+ for(const x of result.items){
+  const c=card(companionResults);p(c,x.source+" · "+(x.author||"creator not identified"),"agent");p(c,x.title||x.observation||x.url);p(c,[x.date,x.views].filter(Boolean).join(" · "),"muted");
+  btn(c,"Open original post",()=>openWeb(x.url,"Review this social video in your signed-in browser."));
+  check(c,"companion"+x.id,"Select as a reference");
+ }
+ if(result.items.length)btn(companionResults,"Save selected browser references",async()=>{
+  const ids=result.items.filter(x=>yes("companion"+x.id)).map(x=>x.id);
+  if(!ids.length)throw Error("Select at least one post.");
+  const notes="Discovered in signed-in browser. Open and review each original post before adapting. "+result.topic;
+  const saved=await api("companion/save",{ids,notes});
+  await refreshRefs();note("Saved "+saved.count+" browser references. Open each original post to review it.");
+ });
 });
 const research=card(socialBox);
 title(research,"Find real posts");
