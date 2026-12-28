@@ -1,7 +1,7 @@
 """Shared footage pass, eight role responses and one editorial decision."""
 from directors import assembly,check
 from timeline import probe,export,Path,math,json
-import media_intelligence
+import media_intelligence,semantic_video
 
 ROLES={
  'Footage Analyst':'Use shot logs, dense scene-change timestamps, optical-flow motion estimates, coverage counts, repeated-frame candidates and exposure flags to identify strong takes, transitions and coverage gaps. Cite shot IDs and timestamps. Optical flow is image motion, not guaranteed camera motion; similar frames are not proof of duplicates.',
@@ -76,6 +76,19 @@ def sample_tools(pool,media,data,cancel,state):
             temporal.append(dict(shot=k,source=m['name'],start=shot['a'],analysis=detail))
         except (ValueError,OSError,TypeError) as exc:
             check(cancel);temporal_warnings.append(str(m['name'])+' · '+str(exc)[:100])
+    semantic=[];semantic_warnings=[]
+    semantic_caps=semantic_video.capabilities()
+    if semantic_caps['objectDetection'] or semantic_caps['actionRecognition']:
+        for k in ids[:12]:
+            check(cancel);shot=pool[k];m=media[shot['id']]
+            try:
+                state['status']='Recognizing actions and tracking subjects · '+m['name']+' · shot '+str(k)
+                result=semantic_video.analyze(m['path'],shot['a'],min(12,shot['b']-shot['a']),cancel,24)
+                result['source']=m['name'];result['shot']=k
+                semantic.append(result)
+            except (ValueError,OSError,TypeError) as exc:
+                check(cancel);semantic_warnings.append(m['name']+' · '+str(exc)[:120])
+    cross_shot=semantic_video.cross_shot_matches(semantic)
     speech=[];speech_warnings=[]
     language=data.get('speech') or ('ar' if data.get('egypt') else '')
     if language in ('ar','en','auto'):
@@ -114,16 +127,16 @@ def sample_tools(pool,media,data,cancel,state):
     motion=[[x['shot'],x['analysis']['motionSummary']] for x in temporal]
     typography=[[x['shot'],x['analysis']['onScreenText'][:12]] for x in temporal if x['analysis']['onScreenText']]
     tools=[
-      dict(coverage=[sources,len(media)],selects=len(pool),similarFrames=similar[:12],temporalSceneChanges=transitions,exposureOutliers=[[x['shot'],x['shadowPct'],x['highlightPct']] for x in samples if x['shadowPct']>35 or x['highlightPct']>25],limit=scope+'Similar luma is not proof of a duplicate. Shadow/highlight percentages are coarse 8-bit proxies, not exposure calibration.'),
+      dict(coverage=[sources,len(media)],selects=len(pool),similarFrames=similar[:12],temporalSceneChanges=transitions,detectedObjects=[[x['shot'],x.get('objects',[])[:80]] for x in semantic],subjectTracks=[[x['shot'],x.get('tracks',[])[:40]] for x in semantic],crossShotIdentityCandidates=cross_shot,exposureOutliers=[[x['shot'],x['shadowPct'],x['highlightPct']] for x in samples if x['shadowPct']>35 or x['highlightPct']>25],limit=scope+'Similar luma is not proof of a duplicate. Shadow/highlight percentages are coarse 8-bit proxies, not exposure calibration.'),
       dict(targetSeconds=int(data['target']),availableBeforeOverlap=round(sum(lengths),2),references=len(data.get('references',[])),openingCandidates=[k for k in ids if lengths[k]>=1][:6],limit='Check the opening against the viewer and client objective.'),
-      dict(lockedDialogue=sum(bool(x.get('spoken')) for x in pool),temporalMotion=motion,spokenShotIds=[i for i,x in enumerate(pool) if x.get('spoken')][:24],sourceChanges=[i for i in range(1,len(pool)) if pool[i]['id']!=pool[i-1]['id']][:12],limit='Select order only. Check eye line, action and speech on playback.'),
+      dict(lockedDialogue=sum(bool(x.get('spoken')) for x in pool),temporalMotion=motion,actionRecognition=[[x['shot'],x.get('actions',[])] for x in semantic],spokenShotIds=[i for i,x in enumerate(pool) if x.get('spoken')][:24],sourceChanges=[i for i in range(1,len(pool)) if pool[i]['id']!=pool[i-1]['id']][:12],limit='Select order only. Check eye line, action and speech on playback.'),
       dict(audio=aud,speechRecognition=speech,audioSeparation=stems,audioSeparationAvailable=media_intelligence.capabilities()['audioSeparation'],limit=scope+'Mean/peak dBFS and pauses, not LUFS. Demucs stems are estimates, not isolated originals. Protect speech.'),
       dict(frameRates=sorted(set(str(media[s['id']]['fps']) for s in pool)),sampledMotionDelta=[[x['shot'],x['sampledFrameDelta']] for x in samples],shortShots=[i for i,t in enumerate(lengths) if t<.5][:16],limit='Conform in frames. Do not split locked speech.'),
       dict(medianSelectSeconds=round(statistics.median(lengths),2),targetSeconds=int(data['target']),longest=sorted(range(len(pool)),key=lengths.__getitem__,reverse=True)[:6],limit='Check actual cut length against the brief.'),
       dict(canvas=[geometry['w'],geometry['h']],onScreenTypography=typography,safeZoneProxyHints=[[x['shot'],x['edgeTopBottom']] for x in samples],upperLowerDetail=[[x['shot'],*x['edgeTopBottom']] for x in samples],templates=list(data.get('templates',{})),limit=scope+'Lower edge energy suggests a quieter band. Verify faces and captions before placement.'),
       dict(samples=[[x['shot'],x['meanRGB'],x['meanLuma'],x['lumaSD'],x['shadowPct'],x['highlightPct']] for x in samples],limit=scope+'48x32 decoded mean RGB and luma deviation. Compare on original scopes. No automatic grade.')]
-    warnings.extend(temporal_warnings+speech_warnings+stem_warnings)
-    state['temporalAnalysis']=temporal
+    warnings.extend(temporal_warnings+speech_warnings+stem_warnings+semantic_warnings)
+    state['temporalAnalysis']=temporal\n    state['semanticAnalysis']=semantic
     return dict(zip(ROLES,tools)),warnings,samples
 
 def clean(value):
