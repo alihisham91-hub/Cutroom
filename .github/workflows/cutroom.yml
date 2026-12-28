@@ -25,6 +25,9 @@ jobs:
         run: |
           node --check cutroom/Premiere/panel.js
           node --check < cutroom/graphics.jsx
+          node --check cutroom/Browser-Companion/background.js
+          node --check cutroom/Browser-Companion/content.js
+          node --check cutroom/Browser-Companion/popup.js
           python package_release.py
       - name: Publish a new stable release and verify the download
         env:
