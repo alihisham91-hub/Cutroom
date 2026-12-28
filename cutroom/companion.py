@@ -64,7 +64,7 @@ def ingest(data):
     for row in rows[:30]:
         if not isinstance(row,dict):continue
         url=str(row.get("url",""))[:1000]
-        host=re.sub(r"^www\\.","",(url.split("/")[2] if url.startswith("https://") and len(url.split("/"))>2 else "").lower())
+        host=re.sub(r"^www\.","",(url.split("/")[2] if url.startswith("https://") and len(url.split("/"))>2 else "").lower())
         if not ((platform=="instagram" and host=="instagram.com" and re.match(r"^/(reel|reels|p)/",url.split(host,1)[-1])) or
                 (platform=="tiktok" and host=="tiktok.com" and "/video/" in url) or
                 (platform=="youtube" and host in ("youtube.com","youtu.be") and ("shorts/" in url or "watch?v=" in url))):continue
