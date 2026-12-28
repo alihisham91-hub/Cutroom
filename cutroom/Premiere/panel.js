@@ -74,7 +74,7 @@ async function poll(){
   if(finished==="reference-detect"&&state.suggestion&&!String(state.status).startsWith("Stopped")){
    if(state.suggestion.topic)controls.trendTopic.value=state.suggestion.topic;controls.online.checked=false;
    whyType.textContent=state.suggestion.count+" sample(s) · "+state.suggestion.why+" "+(state.suggestion.issues||[]).join(" · ")
-  }else if((finished||"").startsWith("reference-")&&!String(state.status).startsWith("Stopped")){
+  }else if(((finished||"").startsWith("reference-")||finished==="companion-analyze")&&!String(state.status).startsWith("Stopped")){
    controls.refConsent.checked=false;controls.refFilter.value="";await refreshRefs();
    if(currentPage==="References"){
     if(finished==="reference-trends"){refShow(0);$("workspace").scrollTop=results.offsetTop||0}
@@ -689,35 +689,45 @@ btn(socialBox,"Add direction to brief",()=>{
  note("Added to Brief. Recheck any existing story plan.")
 });
 const companionBox=card(socialBox);
-title(companionBox,"Cutroom 3.0 · Browser Companion");
-p(companionBox,"Search Instagram Reels, TikTok videos and YouTube Shorts in your existing signed-in browser. The extension reads visible links and page text and captures one viewport screenshot per search page. The current agent workflow uses the collected metadata and your review notes; full video playback analysis is a later integration. It never downloads platform video files. Review results before adding them to the reference library.","muted");
+title(companionBox,"Cutroom 3.0 · Autonomous Browser Video Analyst");
+p(companionBox,"Search in your signed-in Edge session, open discovered posts, attempt muted playback, and capture timed viewport frames. Cutroom then analyzes those frames locally with your selected vision model. No platform video files are downloaded. Keep Edge visible while watching; login prompts, autoplay restrictions and platform changes can interrupt playback.","muted");
 let companionCode="";
 const companionStatus=p(companionBox,"Not paired · install the companion extension first.","muted");
 const companionResults=el(companionBox,"div");
 btn(companionBox,"Pair browser extension",async()=>{
  const result=await api("companion/pair");companionCode=result.code;
- companionStatus.textContent="One-time pairing code: "+companionCode+" · expires in 5 minutes. Open the extension popup and enter this code.";
+ companionStatus.textContent="One-time pairing code: "+companionCode+" · expires in 5 minutes. Open the Edge extension popup and enter this code.";
 });
-btn(companionBox,"Start browser discovery",async()=>{
+btn(companionBox,"Start browser discovery + watching",async()=>{
  if(!companionCode)throw Error("Pair the browser extension first.");
  const topic=value("trendTopic");if(!topic)throw Error("Enter the video type above first.");
  const result=await api("companion/search",{topic,platforms:["instagram","tiktok","youtube"],market:value("market"),days:value("days")});
- companionStatus.textContent="Queued "+result.queued+" platform searches. Keep the browser open and signed in.";
+ companionStatus.textContent="Queued "+result.queued+" searches. Edge will open each search, collect posts, then visit up to 12 posts per platform for playback sampling.";
 });
 btn(companionBox,"Refresh discovered posts",async()=>{
  const result=await api("companion/status");clear(companionResults);
- companionStatus.textContent=result.status+" · "+result.items.length+" posts · "+result.queued+" queued · "+result.screenshots+" viewport captures";
+ companionStatus.textContent=result.status+" · "+result.items.length+" posts · "+result.watched+" videos sampled · "+result.frames+" frames · "+result.queued+" searches queued";
  for(const x of result.items){
   const c=card(companionResults);p(c,x.source+" · "+(x.author||"creator not identified"),"agent");p(c,x.title||x.observation||x.url);p(c,[x.date,x.views].filter(Boolean).join(" · "),"muted");
-  btn(c,"Open original post",()=>openWeb(x.url,"Review this social video in your signed-in browser."));
-  check(c,"companion"+x.id,"Select as a reference");
+  p(c,x.hasFrames?"Playback sampled · "+x.frameCount+" frames":(x.watchIssue||"Awaiting playback capture"),"muted");
+  btn(c,"Open original post",()=>openWeb(x.url,"Review this social video in your signed-in Edge session."));
+  check(c,"companion"+x.id,"Select this video");
  }
- if(result.items.length)btn(companionResults,"Save selected browser references",async()=>{
+ check(companionBox,"companionRights","I authorize Cutroom to analyze the captured visible frames locally on this PC.");
+ field(companionBox,"companionNotes","Analysis direction / what to look for","Analyze hook, shot changes, camera movement, pacing, captions, visual effects, color and ending. Report only details supported by captured frames.","long");
+ if(result.items.length)btn(companionResults,"Analyze selected videos locally",()=>{
+  const ids=result.items.filter(x=>yes("companion"+x.id)).map(x=>x.id);
+  if(!ids.length)throw Error("Select at least one video.");
+  if(!yes("companionRights"))throw Error("Approve local frame analysis first.");
+  const notes=value("companionNotes");controls.companionRights.checked=false;
+  return job("companion-analyze",{ids,topic:result.topic,notes,rights:true,permission:true,local:value("local")});
+ },true);
+ if(result.items.length)btn(companionResults,"Save selected links to References",async()=>{
   const ids=result.items.filter(x=>yes("companion"+x.id)).map(x=>x.id);
   if(!ids.length)throw Error("Select at least one post.");
-  const notes="Discovered in signed-in browser. Open and review each original post before adapting. "+result.topic;
+  const notes="Discovered in signed-in Edge browser. Review the original post before adapting. "+result.topic;
   const saved=await api("companion/save",{ids,notes});
-  await refreshRefs();note("Saved "+saved.count+" browser references. Open each original post to review it.");
+  await refreshRefs();note("Saved "+saved.count+" links to the local reference library.");
  });
 });
 const research=card(socialBox);
