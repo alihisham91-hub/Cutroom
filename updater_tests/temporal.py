@@ -19,7 +19,6 @@ class TemporalAnalysisTests(unittest.TestCase):
             probe={"streams":[{"width":320,"height":180,"r_frame_rate":"25/1"}],
                    "format":{"duration":"4.0"}}
             outputs=[
-                subprocess.CompletedProcess([],0,json.dumps(probe).encode(),b""),
                 subprocess.CompletedProcess([],0,b"",b"pts_time:0.500 pts_time:2.000"),
                 subprocess.CompletedProcess([],0,b"",b"black_start:2.1 black_end:2.3")
             ]
