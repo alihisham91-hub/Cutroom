@@ -120,8 +120,8 @@ async function connect(){
   if(!/^[0-9]{4,5}$/.test(port)||+port>65535||+port<1024)throw Error("Bad local port");
   if(port!=="47832")throw Error("Unexpected engine port. Check port.txt in both installations.");
   const info=await identify(port);
-  if(info.version!=="3.0.15")throw Error("Panel 3.0.15 requires engine 3.0.15. Found "+info.version);
-  $("status").textContent="Matched engine 3.0.15 · "+port;
+  if(info.version!=="3.0.17")throw Error("Panel 3.0.17 requires engine 3.0.17. Found "+info.version);
+  $("status").textContent="Matched engine 3.0.17 · "+port;
   const session=entries.find(f=>f.name==="session.txt");
   if(!session)throw Error("Pairing file missing. Reinstall Cutroom.");
   key=(await session.read()).trim();
@@ -171,7 +171,7 @@ function details(a,label,obj){
 }
 btn($("bar"),"Refresh",poll);btn($("bar"),"Stop",async()=>{await api("stop");note("Stop requested. Waiting for cleanup.")});
 const E=pages.Engine,M=pages.Media,B=pages.Brief,S=pages.Sound,T=pages.Edit,R=pages.Review,D=pages.Deliver;
-title(E,"01   /   Local engine · Cutroom 3.0.15");
+title(E,"01   /   Local engine · Cutroom 3.0.17");
 let bar=line(E);btn(bar,"Start engine",launch,true);btn(bar,"Connect",connect);
 p(E,"Automatic startup enabled. If blocked, run Start.cmd from %LOCALAPPDATA%/Cutroom and connect.","muted");
 btn(E,"Shut down engine",async()=>{
@@ -273,7 +273,9 @@ check(B,"egypt","Egyptian Arabic · protect spoken cues");
 field(B,"script","Script · السكريبت بالمصري","","long").setAttribute("dir","auto");
 field(B,"style","Sound, captions and motion direction","","long");
 title(B,"Motion graphics · After Effects");
-choose(B,"animation","Text animation",[["pop","Scale + fade"],["slide","Rise + fade"],["fade","Fade"],["off","No graphics"]]);
+choose(B,"animation","Text animation",[["auto","Salma chooses per cue"],["veil","Masked reveal"],["drift","Cinematic drift"],["plate","Contrast plate"],["rule","Animated underline"],["pop","Scale + fade"],["slide","Rise + fade"],["fade","Fade"],["off","No graphics"]]);
+choose(B,"energy","Movement",[["editorial","Editorial · smooth"],["quiet","Cinema · restrained"],["impact","Impact · fast settle"]]);
+field(B,"accent","Accent color · #RRGGBB","#D6B778");
 field(B,"font","Installed PostScript font name · blank uses AE default");
 field(B,"ink","Text color · #RRGGBB","#FFFFFF");
 field(B,"approved","Approved text · one exact phrase per line, 45 characters max. Blank allows generated wording.","","long");
@@ -303,7 +305,7 @@ function mix(first=yes("first")){
  return {performance:value("performance"),folder:value("assets"),authorized:true,listener:value("listener"),music,sfx,bed:first||yes("bed"),tags:value("tags"),musicFirst:first,strength:value("strength")}
 }
 function projectData(){
- const d={motion:{approved:value("approved"),animation:value("animation"),color:value("ink"),font:value("font")},egypt:yes("egypt"),performance:value("performance"),separateAudio:yes("separateAudio")};
+ const d={motion:{energy:value("energy"),accent:value("accent"),approved:value("approved"),animation:value("animation"),color:value("ink"),font:value("font")},egypt:yes("egypt"),performance:value("performance"),separateAudio:yes("separateAudio")};
  for(const k of ["name","brief","script","style","target","focus","mode","speech","cloud","local"])d[k]=value(k);
  return d
 }
@@ -495,7 +497,8 @@ function review(){
   if(r.storyGraph){
    const g=r.storyGraph;
    title(report,"Connected visual story · "+(g.duration||0)+"s");
-   p(report,(g.summary?.shots||0)+" shots · "+(g.summary?.trackedObjects||0)+" tracked objects · "+(g.summary?.actionPredictions||0)+" action predictions · "+(g.summary?.transitionEvents||0)+" transition events · "+(g.summary?.textEvents||0)+" text events · "+(g.summary?.speechEvents||0)+" speech events","muted");
+   p(report,(g.summary?.shots||0)+(g.mode==="export windows"?" export windows · ":" shots · ")+(g.summary?.trackedObjects||0)+" tracked objects · "+(g.summary?.actionPredictions||0)+" action predictions · "+(g.summary?.transitionEvents||0)+" transition events · "+(g.summary?.textEvents||0)+" text events · "+(g.summary?.speechEvents||0)+" speech events","muted");
+   details(report,g.mode==="export windows"?"Export windows · check detected cuts separately":"Shot logic · movement, copy and cut motivation",g.visualLogic);
    details(report,"Story graph · shots, actions, products and transitions",g);
    details(report,"Why the editing techniques may work",g.techniqueHypotheses||[]);
    p(report,g.limits||"","muted");
@@ -511,7 +514,7 @@ function review(){
  if(!b)return;
  title(report,b.name+" · "+b.result);
  if(b.music)p(report,b.music.label+" · "+(b.music.bpm||"Accents")+" · "+b.music.reason);
- for(const [k,label] of Object.entries({discussion:"Raw footage discussion",rounds:"Directions and votes",v1Reason:"V1 rationale",review:"V1 screening",changes:"Changes",v2Reason:"V2 rationale",checks:"Final checks",coverage:"Script check",cues:"Sound and motion",snap:"Beat adjustments",warnings:"Warnings"}))details(report,label,b[k]);
+ for(const [k,label] of Object.entries({audition:"Director · audition timecodes",directorTake:"Director · take choice",discussion:"Raw footage discussion",rounds:"Directions and votes",v1Reason:"V1 rationale",review:"V1 screening",changes:"Changes",v2Reason:"V2 rationale",checks:"Final checks",visualLogic:"Recommended cut · visual logic",coverage:"Script check",cues:"Sound and motion",snap:"Beat adjustments",warnings:"Warnings"}))details(report,label,b[k]);
  btn(report,"Save meeting",()=>save("Meeting.json",JSON.stringify(b,null,2)))
 }
 function readable(o){
@@ -575,11 +578,11 @@ const faces=["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHAAAABwCAIAAABJgmMc
 const crew=[
  ["Youssef","Footage Analyst","Uses shot logs, dense scene-change timestamps, optical-flow movement estimates, coverage, repeated-frame candidates and exposure flags. Can flag transitions and motion patterns for human review."],
  ["Mariam","Creative Director","Compares multiple analyzed references, detects recurring and conflicting visual patterns, and applies learned editor corrections. Client requirements and current footage take priority."],
- ["Omar","Director","Uses timestamped motion, scene changes, OCR, speech recognition and source-shot evidence to assess performance, eyelines, continuity and dialogue."],
+ ["Omar","Director","Screens up to six candidate excerpts before assembly, compares takes and checks the chosen performance against playback."],
  ["Ziad","Music & Sound Designer","Uses Whisper/SRT speech segments, mean/peak levels, pauses and optional Demucs vocal/accompaniment stems. Separation requires locally installed Demucs weights."],
  ["Nour","Assembly Editor","Uses source frame rates, dense scene-change and optical-flow evidence, short-shot flags and dialogue boundaries to plan feasible shot order."],
  ["Karim","Senior Editor","Uses measured temporal evidence, reference comparisons, playback regression checks and saved editor corrections to improve V1/V2 decisions."],
- ["Salma","Motion Graphics Designer","Uses timestamped OCR, existing text, sequence dimensions and composition hints to avoid redundant graphics. OCR and edge hints are fallible; verify spelling, faces and Arabic RTL in AE."],
+ ["Salma","Motion Graphics Designer","Checks reading speed, subject overlap and OCR. Designs editable plates, underlines and eased text per cue. OCR and edge hints are fallible; verify spelling, faces and Arabic RTL in AE."],
  ["Hany","Colorist","Uses RGB/luma distributions, temporal shot comparisons and coarse shadow/highlight flags. These are not calibrated scopes; verify originals in Lumetri."]
 ];
 const W=pages.Workflow,H=pages["Team Room"],V=pages.Videos;
@@ -914,6 +917,10 @@ function motionUI(){
  p(motionBox,"Use the active rough cut from time zero. Save your work first. For Dynamic Link, activate the matching linked comp in After Effects.","muted");
  const assets=refs.filter(x=>["aep","mogrt"].includes(x.kind));
  choose(motionBox,"motionCue","Cue", [["all","All AE cues"],...cues.map((x,i)=>[String(i),x.start+"s · "+x.copy])]);
+ for(const x of cues){
+  p(motionBox,x.start+"–"+x.end+"s · "+x.copy+" · "+(x.animation||"text")+" · "+x.position+(x.timing?" · "+x.timing.energy+" · "+x.timing.hold+"s hold":""));
+  if(x.review?.length)p(motionBox,x.review.join(" · "),"muted")
+ }
  for(const x of cues)if(x.template){
   const t=assets.find(y=>y.id===x.template);p(motionBox,x.start+"s · "+(t?t.name:"Unavailable template")+" · "+x.copy)
  }

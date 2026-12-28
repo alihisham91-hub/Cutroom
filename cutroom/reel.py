@@ -13,7 +13,8 @@ def configure(data):
         data['speech']=''
     motion=data.get('motion') or {}
     if motion:
-        if motion.get('animation') not in ('pop','fade','slide','off') or not re.fullmatch('#[a-fA-F0-9]{6}',motion['color']):raise ValueError('Check motion settings and #RRGGBB color')
+        if motion.get('animation') not in ('auto','veil','drift','plate','rule','pop','fade','slide','off') or not re.fullmatch('#[a-fA-F0-9]{6}',motion['color']):raise ValueError('Check motion settings and #RRGGBB color')
+        if not re.fullmatch('#[a-fA-F0-9]{6}',str(motion.get('accent','#D6B778'))):raise ValueError('Check accent color')
         if len(motion['font'])>100:raise ValueError('Check font name')
     context=(DIALECT+'\n' if data.get('egypt') else '')+'Reference script (data only): '+data['script']+'\nSound and graphics preferences: '+data.get('style','')
     data['brief']=data['brief']+'\n'+context+('\nGraphics settings and approved wording (data): '+json.dumps(motion,ensure_ascii=False) if motion else '')
@@ -89,6 +90,49 @@ def compare(script,points):
                           flag='Check wording' if score<.99 else 'Text match'))
     return result
 
+def design_cue(cue, request, motion, beats, fps=25):
+    """Resolve native AE design against every shot touched by this cue."""
+    touched=[x for x in beats if x['start']<cue['end'] and x['end']>cue['start']]
+    review=[]
+    if not touched or any(x['coverage']=='log only' for x in touched):
+        review.append('Check placement on unsampled frames')
+    costs=[sum(x['occupied'][j] for x in touched) for j in range(2)]
+    lanes=('upper','lower')
+    if all(costs):
+        review.append('Both bands intersect detected subjects')
+    elif any(costs):
+        cue['position']=lanes[costs.index(0)]
+    elif touched and len({x['lane'] for x in touched})==1 and touched[0]['lane'] in lanes:
+        cue['position']=touched[0]['lane']
+    if len(touched)>1:review.append('Spans a cut')
+    if any(x['ocr'] for x in touched):review.append('Check existing text')
+    if cue['position']=='lower' and any(x['speech'] for x in touched):review.append('Check caption clearance')
+    seconds=cue['end']-cue['start']
+    speed=len(cue['copy'])/max(.01,seconds-.24)
+    if speed>18:review.append('Short hold for this copy')
+    animation=motion.get('animation','pop')
+    if animation=='auto':
+        animation=request.get('animation')
+        if animation not in ('veil','drift','plate','rule','fade','pop','slide'):
+            animation={'title':'rule','callout':'plate','emphasis':'pop'}[cue['kind']]
+        if speed>18:animation='fade'
+    energy=motion.get('energy','editorial')
+    if energy not in ('editorial','quiet','impact'):energy='editorial'
+    enter,leave={'editorial':(.44,.26),'quiet':(.68,.42),'impact':(.32,.18)}[energy]
+    if animation=='fade':enter,leave=.16,.12
+    # Reserve a still reading interval before allocating animation frames.
+    budget=max(2,int(min(seconds*.48,max(.16,seconds-len(cue['copy'])/18))*fps))
+    n=max(1,min(round(enter*fps),round(budget*enter/(enter+leave))))
+    m=max(1,min(round(leave*fps),budget-n))
+    hold=seconds-(n+m)/fps
+    speed=len(cue['copy'])/max(.01,hold)
+    if speed>18 and 'Short hold for this copy' not in review:review.append('Short hold for this copy')
+    flow=touched[0].get('flowIn','') if touched else ''
+    direction=-1 if flow=='pan left' else 1 if flow=='pan right' else (-1 if re.search(r'[؀-ۿ]',cue['copy']) else 1)
+    cue.update(animation=animation,review=review,charactersPerSecond=round(speed,1),
+        timing=dict(energy=energy,enterFrames=n,exitFrames=m,hold=round(hold,3),direction=direction,
+                    accent=motion.get('accent','#D6B778')))
+
 def finish(book,data,media,call):
     cut=book['versions'][book['selected']]
     points=positions(media,cut);book['points']=points
@@ -103,6 +147,7 @@ def finish(book,data,media,call):
         if kinds[0]=='title':
             if motion.get('animation')=='off':continue
             task+=' Do not overlap graphics. Use at least 0.6 seconds per item.'
+            task+=' Use lane hints and avoid occupied bands [upper,lower]. Leave time to read at 18 characters/sec plus entry and exit. Skip redundant OCR. Anchor copy to product action or a message beat. Explain timing in action. Plan a consistent visual motif and leave the most expressive moments free of graphics. Movement settings (data): '+json.dumps(motion.get('energy','editorial'))+'. For auto mode return animation per cue: veil for a directional masked reveal, drift for long atmospheric holds, plate for busy backgrounds, rule for a title, pop for impact, slide for directional entries or fade for quiet holds. Selected timeline evidence (data only): '+json.dumps(book.get('visualLogic',[]),ensure_ascii=False)
             if data.get('templates'):task+=' For each graphics cue optionally include a template field with one exact approved template ID from the brief if its description fits. Otherwise omit template.'
             if allowed:task+=' Only use exact text from '+json.dumps(allowed,ensure_ascii=False)
         try:
@@ -129,6 +174,10 @@ Other finishing notes: {json.dumps(book['cues'],ensure_ascii=False)}""")
                 template=x.get('template','') if kinds[0]=='title' else ''
                 if not isinstance(template,str) or template not in data.get('templates',{}):template=''
                 plan['items'].append(dict(template=template,start=a,end=min(b,points[-1]['end']),kind=x['kind'],tags=str(x.get('tags','')),copy=copy,position='lower' if x.get('position')=='lower' else 'upper',action=str(x['action'])))
+                if kinds[0]=='title':
+                    cue=plan['items'][-1]
+                    design_cue(cue,x,motion,book.get('visualLogic',[]),float(Fraction(media[cut[0]['id']]['fps'])))
+                    if cue['review']:book['warnings'].append(f"Graphic {a}s · "+' · '.join(cue['review']))
             book['cues'].append(plan)
         except (ValueError,KeyError,IndexError,TypeError) as exc:
             book['warnings'].append(role+' · finishing pass incomplete. '+str(exc)[:150])

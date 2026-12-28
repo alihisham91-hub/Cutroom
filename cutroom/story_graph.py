@@ -14,7 +14,7 @@ def _time(value):
         return round(x,3) if math.isfinite(x) and x>=0 else None
     except (TypeError,ValueError):return None
 
-def build(rows,temporal,semantic,speech=None,cross_shot=None):
+def build(rows,temporal,semantic,speech=None,cross_shot=None,mode="edit",samples=()):
     """Map source-time evidence onto edit time and connect adjacent shots/events."""
     speech=speech or [];cross_shot=cross_shot or []
     temporal_by_shot={x.get("shot"):x for x in temporal if isinstance(x,dict)}
@@ -103,7 +103,7 @@ def build(rows,temporal,semantic,speech=None,cross_shot=None):
                 nodes.append({"id":node_id,"type":"speech","sequenceTime":round(sequence_start+t-start,3),
                               "text":text,"evidence":"Whisper/SRT segment; verify wording"})
                 edges.append({"from":shot_id,"to":node_id,"type":"contains-speech","evidence":"Speech transcript"})
-        if previous:
+        if previous and mode=="edit":
             prev_id,prev_source,prev_end,prev_duration=previous
             boundary=round(sequence_start,3)
             edges.append({"from":prev_id,"to":shot_id,"type":"edit-cut","sequenceTime":boundary,
@@ -117,8 +117,8 @@ def build(rows,temporal,semantic,speech=None,cross_shot=None):
         for motion in analysis.get("opticalFlow",[]) if isinstance(analysis,dict) else []:
             if not isinstance(motion,dict):continue
             direction=_safe(motion.get("direction"),60)
-            if direction and direction!="mostly static":
-                techniques.append({"time":round(sequence_start,3),"technique":"motion continuity candidate",
+            if direction and direction!="mostly static" and start<=motion.get("from",start)<end:
+                techniques.append({"time":round(sequence_start+motion.get("from",start)-start,3),"technique":"motion continuity candidate",
                   "evidence":f"{source_name}: {direction} · source interval {motion.get('from')}–{motion.get('to')}s",
                   "viewerMechanism":"Compatible movement direction across adjacent shots can make the viewer's eye follow the action instead of noticing the edit.",
                   "whyItMayWork":"Directional motion is measurable in the sampled frames.",
@@ -159,13 +159,85 @@ def build(rows,temporal,semantic,speech=None,cross_shot=None):
              "textEvents":sum(x["type"]=="on-screen-text" for x in nodes),
              "speechEvents":sum(x["type"]=="speech" for x in nodes)}
     ordered=sorted(techniques,key=lambda x:x.get("time",0))
-    agent_view={"duration":round(cursor,3),"summary":summary,
+    beats=visual_logic(rows,temporal,semantic,samples,mode)
+    agent_view={"mode":mode,"visualLogic":beats[:24],"duration":round(cursor,3),"summary":summary,
                 "shotTimeline":[x for x in nodes if x["type"]=="shot"][:24],
                 "actionPredictions":[x for x in nodes if x["type"]=="action-prediction"][:30],
                 "trackedObjects":[x for x in nodes if x["type"]=="tracked-object"][:40],
                 "identityCandidates":[x for x in edges if x["type"]=="possible-same-appearance"][:40],
                 "transitionEvents":[x for x in nodes if "transition" in x["type"]][:40],
                 "techniqueHypotheses":ordered[:30]}
-    return {"duration":round(cursor,3),"nodes":nodes[:1600],"edges":edges[:2400],
+    return {"mode":mode,"visualLogic":beats,"duration":round(cursor,3),"nodes":nodes[:1600],"edges":edges[:2400],
             "techniqueHypotheses":ordered[:160],"summary":summary,"agentView":agent_view,
             "limits":"Action labels and OCR are model predictions. Appearance matches are not proof of identity. Editing-effect explanations are testable hypotheses, not measured viewer emotion or causal proof."}
+
+def visual_logic(rows, temporal, semantic, samples=(), mode="edit"):
+    """One record per timeline row. Never connect measurements across missing rows."""
+    metrics={x["shot"]:x for x in samples}
+    details={x["shot"]:x["analysis"] for x in temporal}
+    predictions={x["shot"]:x for x in semantic}
+    beats=[]
+    cursor=0
+    for i,row in enumerate(rows):
+        k=row.get("shotIndex",i)
+        start,end=row["a"],row["b"]
+        t=details.get(k,{})
+        s=predictions.get(k,{})
+        flow=[x for x in t.get("opticalFlow",[]) if start<=x["from"]<x["to"]<=end]
+        text=list(dict.fromkeys(x["text"] for x in t.get("onScreenText",[]) if start<=x["time"]<end))
+        actions=[x["label"] for x in s.get("actions",[]) if x.get("start",start)>=start and x.get("end",end)<=end]
+        tracks={}
+        occupied=[0,0]
+        for obj in s.get("objects",[]):
+            box=obj.get("box")
+            if not box or not start<=obj["time"]<end:continue
+            x,y,r,b=box
+            for j,center in enumerate((.21,.65)):
+                if x<.91 and r>.09 and y<center+.09 and b>center-.09:
+                    occupied[j]+=1
+            if obj.get("trackId",-1)>=0:
+                tracks.setdefault((obj["class"],obj["trackId"]),[]).append(obj)
+        subjects=[]
+        for (label,_),hits in sorted(tracks.items(),key=lambda item:-len(item[1]))[:4]:
+            first,last=hits[0]["box"],hits[-1]["box"]
+            area=lambda box:(box[2]-box[0])*(box[3]-box[1])
+            subject={"class":label,"samples":len(hits)}
+            if len(hits)>1 and area(first)>0:
+                subject.update(dx=round((last[0]+last[2]-first[0]-first[2])/2,3),
+                    dy=round((last[1]+last[3]-first[1]-first[3])/2,3),
+                    areaRatio=round(area(last)/area(first),2))
+            subjects.append(subject)
+        sample=metrics.get(k,{})
+        if not start<=sample.get("sourceSeconds",-1)<end:sample={}
+        edges=sample.get("edgeTopBottom",[0,0])
+        costs=[(occupied[j]>0,occupied[j],edges[j]) for j in range(2)]
+        lane="review" if all(occupied) or costs[0]==costs[1] else ("upper" if costs[0]<costs[1] else "lower")
+        finish=row.get("sequenceEnd",cursor+end-start)
+        beat=dict(index=k,start=round(cursor,6),end=round(finish,6),description=_safe(row.get("label")),
+            subjects=subjects,actions=actions[:3],ocr=text[:3],speech=_safe(row.get("spoken")),
+            flowIn=flow[0]["direction"] if flow and flow[0]["from"]-start<.4 else "",
+            flowOut=flow[-1]["direction"] if flow and end-flow[-1]["to"]<=.55 else "",
+            lane=lane,occupied=occupied,edgeDetail=edges if sample else [],
+            coverage="sampled" if sample or flow or subjects or actions or text else "log only")
+        # Describe framing changes without attributing them to a lens or operator.
+        beat["framingHypotheses"]=[]
+        for subject in subjects:
+            ratio=subject.get("areaRatio",1)
+            if ratio>=1.4 or ratio<=.7:
+                change="gains prominence" if ratio>1 else "occupies less of the frame"
+                beat["framingHypotheses"].append(subject["class"]+" "+change+". Check approach, reframing or occlusion.")
+        if mode=="edit" and beats:
+            prev=beats[-1]
+            shared=sorted({x["class"] for x in subjects}&{x["class"] for x in prev["subjects"]})
+            incoming,outgoing=beat["flowIn"],prev["flowOut"]
+            cues=[]
+            if shared:cues.append("Possible visual bridge via shared class "+", ".join(shared))
+            if incoming.startswith(("pan ","tilt ")) and outgoing.startswith(("pan ","tilt ")):
+                cues.append("Image motion carries through" if incoming==outgoing else "Direction change may redirect attention")
+            if actions and prev["actions"] and actions[0]!=prev["actions"][0]:
+                cues.append("Possible action change from "+prev["actions"][0]+" to "+actions[0])
+            if set(text)-set(prev["ocr"]) and prev["ocr"]:cues.append("Check reading time for changed copy")
+            beat["cutHypotheses"]=cues or ["Verify motivation on playback"]
+        beats.append(beat)
+        cursor=finish
+    return beats

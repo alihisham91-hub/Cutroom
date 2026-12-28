@@ -92,7 +92,7 @@ def inspect(path,start=0,duration=None,cancel=None,detail="standard"):
                     elif abs(dy)>abs(dx)*1.35 and abs(dy)>0.45:direction="tilt down" if dy>0 else "tilt up"
                     elif spread>1.4 and math.hypot(dx,dy)<.8:direction="mixed/local motion or zoom"
                     elif spread>2.8:direction="high motion / possible camera movement"
-                    motion.append({"from":previous_t,"to":t,"direction":direction,
+                    motion.append({"from":round(start+previous_t,3),"to":round(start+t,3),"direction":direction,
                                    "medianVector":[round(dx,2),round(dy,2)],"motionSpread":round(spread,2),
                                    "limit":"Optical flow is image motion; subject movement can resemble camera movement."})
                 previous=gray;previous_t=t

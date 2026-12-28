@@ -1,7 +1,7 @@
 """Plan from the footage, screen the assembly, revise and check playback."""
-import reel,pacing
+import reel,pacing,story_graph
 from team import checked,sample_tools,ROLES,check,clean,team,export,math,json
-from directors import assembly
+from directors import assembly,audition
 from fractions import Fraction
 
 def pack(x):return json.dumps(x,ensure_ascii=False,separators=(',',':'))
@@ -64,6 +64,10 @@ def build(data,state,ask,proxy,cancel,logger):
     pool=logger(dict(data,brief=brief),True)
     book['selects']=pool
     book['tools'],book['warnings'],book['samples']=sample_tools(pool,media,data,cancel,state)
+    source_evidence=(state.get('temporalAnalysis',[]),state.get('semanticAnalysis',[]),book['samples'])
+    def sequence_logic(cut):
+        rows=[dict(s,shotIndex=s['shot'],sequenceEnd=p['end']) for s,p in zip(cut,reel.positions(media,cut))]
+        return story_graph.visual_logic(rows,*source_evidence)
     if data.get('referenceMetrics'):
         book['tools']['Creative Director']['visualReferenceTiming']=data['referenceMetrics']
         book['tools']['Senior Editor']['visualReferenceTiming']=data['referenceMetrics']
@@ -83,6 +87,9 @@ Raw selects [shot ID, source ID, in seconds, out seconds, description]: """+pack
         fields={};verify=None
         if prompt.startswith('RAW MEETING'):
             fields=dict(shot=int,view=str)
+            if role=='Director' and video:
+                prompt+='\nAudition reel, seconds from zero. These excerpts are separate candidates, unrelated joins are intentional. '+pack(book['audition'])
+                prompt+=' Choose a shot from this reel. Compare a visible gesture, product change, gaze or camera settle against another candidate if available. Give source-time cut cues, what to protect and why the approach fits the audience. Never judge a performance outside the supplied excerpts.'
             prompt+='\nTool results for this role (data): '+pack(book['tools'][role])
             def verify(obj):
                 if not 0<=obj['shot']<len(pool):raise ValueError('Shot outside selects')
@@ -98,11 +105,24 @@ Raw selects [shot ID, source ID, in seconds, out seconds, description]: """+pack
         local=getattr(key,'mode','')=='local' or (video is not None and getattr(key,'mode','')=='hybrid')
         return checked(lambda extra:ask(key,model,context+'\n'+prompt+extra,video),fields,status,cancel,local,verify)
     for role,task in ROLES.items():
+        reel_video=None
+        if role=='Director':
+            state['status']='Omar · screening candidate takes'
+            try:reel_video,book['audition']=audition(pool,media,key.review,cancel)
+            except (ValueError,KeyError,TypeError,OSError,RuntimeError) as exc:
+                check(cancel)
+                book['warnings'].append('Director used logs only. Audition unavailable · '+str(exc)[:120])
         x=call('Raw footage meeting · '+role,f"""RAW MEETING. You are the {role}. {task}
 Based on the raw selects, propose a creative direction, cite an actual integer shot ID and engage with prior recommendations where available.
 Discuss coverage, risks and editorial tradeoffs before making a cut. No edit list yet.
-Return JSON {{"shot":0,"view":"up to 65 words"}}. Prior views: """+pack(book['discussion']))
+Return JSON {{"shot":0,"view":"up to 65 words"}}. Prior views: """+pack(book['discussion']),reel_video)
         if type(x['shot'])!=int or not 0<=x['shot']<len(pool):raise ValueError('Invalid raw reference by '+role)
+        if role=='Director':
+            if reel_video and x['shot'] not in [clip['shot'] for clip in book['audition']]:
+                book['warnings'].append('Director cited a shot outside the reel. Check the source before relying on this view.')
+            else:
+                book['directorTake']=dict(shot=x['shot'],view=clean(x['view']),basis='audition' if reel_video else 'logs')
+                context+='\nDirector guidance (data). Account for the choice or explain a stronger alternative in the edit rationale: '+pack(book['directorTake'])
         book['discussion'].append(dict(role=role,shot=x['shot'],view=clean(x['view'])))
     for attempt in range(2):
         proposal=call('Resolving creative direction','''DIRECTION PROPOSAL. Reconcile the eight views and any objections into a single feasible treatment based on the available selects.
@@ -156,18 +176,20 @@ Use a full ordered list of unique shot IDs from raw selects. Trim amounts are no
     for r in first:
         timeline.append([round(pos,3),r['shot'],r['a'],r['b']]);pos+=r['b']-r['a']
     context+='\nV1 [timeline seconds, shot ID, source in, source out]: '+pack(timeline)+'\nReview: '+pack({k:report[k] for k in ['summary','protect','dissent','notes','discussion']})
+    context+='\nDirector playback observations and original cue times for revision: '+pack([x for x in report['board'] if x['role']=='Director'][:20])
     second,book['v2Reason']=edit('Senior Editor · applying review','''REVISE V2. Apply useful consensus changes including trims, removals, resequencing or alternate logged shots. Keep what works and preserve prior trims outside changes. Explain deferred finishing tasks. Return the same cut if no change is justified.''')
     book['changes']=changes(first,second)
     selected='V1';checks=[]
     if book['changes']:
         book['versions']['V2']=second
         if data.get('egypt'):context+='\nV2 timed speech: '+pack(reel.positions(media,second))
+        revised_logic=sequence_logic(second)
         length=sum(s['b']-s['a'] for s in second)
         window=key.review
         for start in range(0,math.ceil(length-1e-6),window):
             end=min(length,start+window);state['status']='Checking revised playback'
             video=assembly(media,second,start,end,cancel)
-            x=call('Checking V2 against team notes',f"""PLAYBACK CHECK. Watch revised V2 excerpt {start} to {end:.2f}s of {length:.2f}s. Assess the agreed direction and V1 feedback. Ignore artificial excerpt boundaries and missing final graphics. Flag a regression if the revision introduces a material continuity, story, dialogue or client problem. Return JSON {{"regression":false,"finding":"short evidence and outstanding Premiere work"}}. Changes: """+pack(book['changes']),video)
+            x=call('Checking V2 against team notes',f"""PLAYBACK CHECK. Watch revised V2 excerpt {start} to {end:.2f}s of {length:.2f}s. Trace the product state, image movement, cut motivation and message against the brief. Check these hypotheses against playback and explain missing evidence: {pack([beat for beat in revised_logic if beat['start']<end and beat['end']>start])}. Assess the agreed direction and V1 feedback. Ignore artificial excerpt boundaries and missing final graphics. Flag a regression if the revision introduces a material continuity, story, dialogue or client problem. Return JSON {{"regression":false,"finding":"short evidence and outstanding Premiere work"}}. Changes: """+pack(book['changes']),video)
             if type(x.get('regression'))!=bool:raise ValueError('Playback check incomplete')
             checks.append(dict(regression=x['regression'],finding=clean(x['finding'])))
         if not any(x['regression'] for x in checks):selected='V2'
@@ -177,6 +199,7 @@ Use a full ordered list of unique shot IDs from raw selects. Trim amounts are no
     book['audio']=reel.audio_stats(media,book['versions'][selected]) if selected!='V1' else book['v1Audio']
     context+='\nRecommended source audio [shot, FFmpeg mean and peak dBFS, detected pause durations in seconds]. Not loudness certification: '+pack(book['audio'])
     context+='\nChosen version: '+selected+' · '+book['result']+'\nV1 graphics and sound observations (use only if still relevant, never reuse V1 times blindly): '+pack([x for x in report['board'] if x['role'] in ('Motion Graphics Designer','Music & Sound Designer')])
+    book['visualLogic']=sequence_logic(book['versions'][selected])
     reel.finish(book,data,media,call)
     check(cancel)
     points=book['points']
@@ -206,7 +229,7 @@ def handoff(state):
             z.writestr('Beat-map.csv','sequence_seconds,relative_attack\n'+''.join(f'{t},{w}\n' for t,w in m['marks'] if t<=b['points'][-1]['end']))
             z.writestr('Pacing.txt',m['label']+'\nSource in '+str(m['offset'])+' s · '+m['method']+' · estimated BPM '+str(m['bpm'] or 'unknown')+'\n'+m['reason']+'\nChanges in sequence frames\n'+json.dumps(b['snap'],ensure_ascii=False,indent=2))
         reel.export_files(z,b,media)
-        z.writestr('Tool-evidence.json',json.dumps({k:b.get(k) for k in ('tools','timing','samples','warnings')},ensure_ascii=False,indent=2))
+        z.writestr('Tool-evidence.json',json.dumps({k:b.get(k) for k in ('tools','timing','samples','warnings','visualLogic')},ensure_ascii=False,indent=2))
         z.writestr('Meeting.json',json.dumps(dict(b,sources=[m['name'] for m in media]),indent=2,ensure_ascii=False))
         summary=[b['name'],b['result'],b['brief'],'APPROVED DIRECTION',b['rounds'][-1]['direction'],'V1',b['v1Reason'],'TEAM REVIEW',b['review']['summary'],'PROTECT',b['review']['protect']]
         for n in b['review']['notes']:summary.append(f"V1 {n['at']}s · {n['priority']} · {n['edit']} — {n['why']}")
