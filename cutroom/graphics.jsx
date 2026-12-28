@@ -145,6 +145,59 @@
    opacity.setValueAtTime(c.end-exit,100);opacity.setValueAtTime(c.end,0);
    scale.expression=pre+"value*(1+"+(c.icon=="like"?"0.25":"0.08")+"*Math.sin(Math.PI*p))";
   }
+  // Draw validated numeric path data only. Each path remains independently editable.
+  function drawScene(c){
+   var unit=Math.min(data.w,data.h)/1000;
+   function keyed(prop,values,spatial){
+    var ease=[],count=spatial||typeof values[0][1]=="number"?1:values[0][1].length;
+    for(var j=0;j<count;j++)ease.push(new KeyframeEase(0,52));
+    for(var n=0;n<values.length;n++)prop.setValueAtTime(values[n][0],values[n][1]);
+    for(var k=1;k<=prop.numKeys;k++)prop.setTemporalEaseAtKey(k,ease,ease);
+   }
+   function contour(points,closed){
+    var path=new Shape(),vertices=[],incoming=[],outgoing=[];
+    for(var j=0;j<points.length;j++){
+     var v=points[j];
+     vertices.push([unit*v[0],unit*v[1]]);
+     incoming.push([unit*v[2],unit*v[3]]);outgoing.push([unit*v[4],unit*v[5]]);
+    }
+    path.vertices=vertices;path.inTangents=incoming;path.outTangents=outgoing;path.closed=closed;
+    return path;
+   }
+   for(var index=0;index<c.layers.length;index++){
+    var art=c.layers[index],layer=comp.layers.addShape(),h=art.color;
+    layer.name=c.name+" | "+(index+1);layer.comment=c.event+"s | "+c.evidence;
+    layer.inPoint=c.start;layer.outPoint=c.end;layer.motionBlur=true;
+    var root=layer.property("ADBE Root Vectors Group");
+    var curve=root.addProperty("ADBE Vector Shape - Group").property("ADBE Vector Shape");
+    if(art.endPath){
+     keyed(curve,[[art.keys[0][0]/data.fps,contour(art.path,art.closed)],
+                  [art.keys[art.keys.length-1][0]/data.fps,contour(art.endPath,art.closed)]],true);
+    }else curve.setValue(contour(art.path,art.closed));
+    var rgb=[parseInt(h.substr(1,2),16)/255,parseInt(h.substr(3,2),16)/255,parseInt(h.substr(5,2),16)/255];
+    var trim=null;
+    if(art.width>0){
+     var stroke=root.addProperty("ADBE Vector Graphic - Stroke");
+     stroke.property("ADBE Vector Stroke Color").setValue(rgb);
+     stroke.property("ADBE Vector Stroke Width").setValue(Math.max(1,unit*art.width));
+     stroke.property("ADBE Vector Stroke Line Cap").setValue(2);
+     stroke.property("ADBE Vector Stroke Line Join").setValue(2);
+     trim=root.addProperty("ADBE Vector Filter - Trim").property("ADBE Vector Trim End");
+    }else root.addProperty("ADBE Vector Graphic - Fill").property("ADBE Vector Fill Color").setValue(rgb);
+    var tr=layer.property("ADBE Transform Group"),pos=[],size=[],rotation=[],opacity=[],draw=[];
+    for(var m=0;m<art.keys.length;m++){
+     var f=art.keys[m],time=f[0]/data.fps;
+     pos.push([time,[data.w*f[1]/100,data.h*f[2]/100]]);
+     size.push([time,[f[3],f[3]]]);rotation.push([time,f[4]]);
+     opacity.push([time,f[5]]);draw.push([time,f[6]]);
+    }
+    keyed(tr.property("ADBE Position"),pos,true);
+    keyed(tr.property("ADBE Scale"),size,false);
+    keyed(tr.property("ADBE Rotate Z"),rotation,false);
+    keyed(tr.property("ADBE Opacity"),opacity,false);
+    if(trim)keyed(trim,draw,false);
+   }
+  }
   function motionAt(anim,u,v,life,energy,dir){
    function clamp(x){return Math.min(1,Math.max(0,x));}
    function smooth(x){x=clamp(x);return x*x*(3-2*x);}
@@ -224,6 +277,7 @@
   }
   for(var i=0;i<data.items.length;i++){
    var c=data.items[i];
+   if(c.kind=="drawing"){drawScene(c);continue;}
    if(c.aep){useTemplate(c);continue;}
    var layer=comp.layers.addText(c.copy);
    layer.name=c.kind+" "+(i+1);

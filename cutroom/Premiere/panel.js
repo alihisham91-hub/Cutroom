@@ -120,8 +120,8 @@ async function connect(){
   if(!/^[0-9]{4,5}$/.test(port)||+port>65535||+port<1024)throw Error("Bad local port");
   if(port!=="47832")throw Error("Unexpected engine port. Check port.txt in both installations.");
   const info=await identify(port);
-  if(info.version!=="3.0.18")throw Error("Panel 3.0.18 requires engine 3.0.18. Found "+info.version);
-  $("status").textContent="Matched engine 3.0.18 · "+port;
+  if(info.version!=="3.0.19")throw Error("Panel 3.0.19 requires engine 3.0.19. Found "+info.version);
+  $("status").textContent="Matched engine 3.0.19 · "+port;
   const session=entries.find(f=>f.name==="session.txt");
   if(!session)throw Error("Pairing file missing. Reinstall Cutroom.");
   key=(await session.read()).trim();
@@ -171,7 +171,7 @@ function details(a,label,obj){
 }
 btn($("bar"),"Refresh",poll);btn($("bar"),"Stop",async()=>{await api("stop");note("Stop requested. Waiting for cleanup.")});
 const E=pages.Engine,M=pages.Media,B=pages.Brief,S=pages.Sound,T=pages.Edit,R=pages.Review,D=pages.Deliver;
-title(E,"01   /   Local engine · Cutroom 3.0.18");
+title(E,"01   /   Local engine · Cutroom 3.0.19");
 let bar=line(E);btn(bar,"Start engine",launch,true);btn(bar,"Connect",connect);
 p(E,"Automatic startup enabled. If blocked, run Start.cmd from %LOCALAPPDATA%/Cutroom and connect.","muted");
 btn(E,"Shut down engine",async()=>{
@@ -275,7 +275,9 @@ field(B,"style","Sound, captions and motion direction","","long");
 title(B,"Motion graphics · After Effects");
 choose(B,"animation","Text animation",[["auto","Salma chooses per cue"],["veil","Masked reveal"],["drift","Cinematic drift"],["plate","Contrast plate"],["rule","Animated underline"],["pop","Scale + fade"],["slide","Rise + fade"],["fade","Fade"],["off","No graphics"]]);
 const iconOptions=[["auto","Salma chooses"],["none","No icons"],["confirm","Draw check"],["toggle","Switch on"],["tap","Tap ripple"],["play","Play to pause"],["like","Heart pulse"]];
-choose(B,"icons","Interaction icons · native After Effects",iconOptions);
+choose(B,"icons","Motion artwork",[["custom","Original drawings from footage"],...iconOptions]);
+field(B,"artDirection","Art direction for Salma","", "long");
+p(B,"Original drawings add a visual review of the chosen edit. Describe the movement or illustration you want. Leave blank for Salma to decide.","muted");
 choose(B,"energy","Movement",[["editorial","Editorial · smooth"],["quiet","Cinema · restrained"],["impact","Impact · fast settle"]]);
 field(B,"accent","Accent color · #RRGGBB","#D6B778");
 field(B,"font","Installed PostScript font name · blank uses AE default");
@@ -307,7 +309,7 @@ function mix(first=yes("first")){
  return {performance:value("performance"),folder:value("assets"),authorized:true,listener:value("listener"),music,sfx,bed:first||yes("bed"),tags:value("tags"),musicFirst:first,strength:value("strength")}
 }
 function projectData(){
- const d={motion:{icons:value("icons"),energy:value("energy"),accent:value("accent"),approved:value("approved"),animation:value("animation"),color:value("ink"),font:value("font")},egypt:yes("egypt"),performance:value("performance"),separateAudio:yes("separateAudio")};
+ const d={motion:{artDirection:value("artDirection").slice(0,800),icons:value("icons"),energy:value("energy"),accent:value("accent"),approved:value("approved"),animation:value("animation"),color:value("ink"),font:value("font")},egypt:yes("egypt"),performance:value("performance"),separateAudio:yes("separateAudio")};
  for(const k of ["name","brief","script","style","target","focus","mode","speech","cloud","local"])d[k]=value(k);
  return d
 }
@@ -568,7 +570,7 @@ function render(){
  for(const warning of b.warnings||[])p(delivery,warning,"warn");
  const extras=["Finishing.txt"];
  if((b.points||[]).some(x=>x.text))extras.push("Dialogue.srt");
- if((b.cues||[]).some(plan=>(plan.items||[]).some(x=>["title","callout","emphasis"].includes(x.kind))))extras.push("Cutroom-Graphics.jsx");
+ if((b.cues||[]).some(plan=>(plan.items||[]).some(x=>["title","callout","emphasis","drawing"].includes(x.kind))))extras.push("Cutroom-Graphics.jsx");
  if(b.music)extras.push("Beat-map.csv");
  if(extras.includes("Cutroom-Graphics.jsx"))p(delivery,"Check copy in Team Room. Run the saved JSX in After Effects with a project open. Check frame size, faces, captions and Arabic direction.","muted");
  else p(delivery,"No graphics file for this cut. Check Brief and Team Room.","muted");
@@ -584,7 +586,7 @@ const crew=[
  ["Ziad","Music & Sound Designer","Uses Whisper/SRT speech segments, mean/peak levels, pauses and optional Demucs vocal/accompaniment stems. Separation requires locally installed Demucs weights."],
  ["Nour","Assembly Editor","Uses source frame rates, dense scene-change and optical-flow evidence, short-shot flags and dialogue boundaries to plan feasible shot order."],
  ["Karim","Senior Editor","Uses measured temporal evidence, reference comparisons, playback regression checks and saved editor corrections to improve V1/V2 decisions."],
- ["Salma","Motion Graphics Designer","Checks reading speed, subject overlap and OCR. Designs editable plates, underlines and eased text per cue. OCR and edge hints are fallible; verify spelling, faces and Arabic RTL in AE."],
+ ["Salma","Motion Graphics Designer","Designs original animated paths from the selected cut. Checks reading speed, subject overlap and OCR. Designs editable plates, underlines and eased text per cue. OCR and edge hints are fallible; verify spelling, faces and Arabic RTL in AE."],
  ["Hany","Colorist","Uses RGB/luma distributions, temporal shot comparisons and coarse shadow/highlight flags. These are not calibrated scopes; verify originals in Lumetri."]
 ];
 const W=pages.Workflow,H=pages["Team Room"],V=pages.Videos;
@@ -918,8 +920,14 @@ function motionUI(){
  title(motionBox,"After Effects + MOGRTs · "+b.name);
  p(motionBox,"Use the active rough cut from time zero. Save your work first. For Dynamic Link, activate the matching linked comp in After Effects.","muted");
  const assets=refs.filter(x=>["aep","mogrt"].includes(x.kind));
- choose(motionBox,"motionCue","Cue", [["all","All AE cues"],...cues.map((x,i)=>[String(i),x.start+"s · "+x.copy])]);
+ choose(motionBox,"motionCue","Cue", [["all","All AE cues"],...cues.map((x,i)=>[String(i),x.start+"s · "+(x.name||x.copy)])]);
  for(const x of cues){
+  if(x.kind==="drawing"){
+   title(motionBox,x.name+" · "+x.start+"–"+x.end+"s");
+   p(motionBox,x.event+"s · "+x.evidence);
+   p(motionBox,x.action+" · "+x.layers.length+" editable paths","muted");
+   continue
+  }
   p(motionBox,x.start+"–"+x.end+"s · "+x.copy+" · "+(x.animation||"text")+" · "+x.position+(x.icon?" · "+x.icon:"")+(x.timing?" · "+x.timing.energy+" · "+x.timing.hold+"s hold":""));
   if(x.review?.length)p(motionBox,x.review.join(" · "),"muted")
  }
@@ -928,7 +936,7 @@ function motionUI(){
  }
  choose(motionBox,"iconOverride","Native icon override · applies to selected cues", [["keep","Keep cue design"],...iconOptions.slice(1)]);
  field(motionBox,"iconDelay","Trigger after cue start · seconds, blank for automatic","");
- choose(motionBox,"motionAsset","Source",[["text","Native editable text"],["recommended","Use suggested templates"],...assets.filter(x=>chosen.has(x.id)).map(x=>[x.id,x.kind+" · "+x.name])]);
+ choose(motionBox,"motionAsset","Source",[["text","Native artwork and editable text"],["recommended","Use suggested templates"],...assets.filter(x=>chosen.has(x.id)).map(x=>[x.id,x.kind+" · "+x.name])]);
  check(motionBox,"trustedAsset","I verified the template, dependencies, project rights and active target.");
  check(motionBox,"useLink","Add to the active linked AE composition",true);
  check(motionBox,"startAE","Send JSX to After Effects now if one installation is found");
@@ -944,6 +952,7 @@ function motionUI(){
  field(motionBox,"seqTarget","Type the exact target sequence name");
  btn(motionBox,"Place MOGRT at cue",async()=>{
   const x=cues[Number(value("motionCue"))],a=value("motionAsset");
+  if(x?.kind==="drawing")throw Error("Use Prepare After Effects graphics for original artwork.");
   if(!x||!yes("trustedAsset"))throw Error("Select a single cue and verify the target.");
   const id=a==="recommended"?x.template:a;
   if(!chosen.has(id))throw Error("Select a MOGRT in References.");

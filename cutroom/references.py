@@ -466,6 +466,9 @@ def bridge(d,state):
     source=canvas(state['media'][b['versions'][b['selected']][0]['id']])
     from reel import ICONS
     for c in selected:
+        if c.get('kind')=='drawing':
+            if d.get('template'):raise ValueError('Use native artwork for custom paths.')
+            continue
         override=d.get('icon','keep')
         if override=='none':c.pop('icon',None)
         elif override in ICONS:c['icon']=override

@@ -200,7 +200,7 @@ Use a full ordered list of unique shot IDs from raw selects. Trim amounts are no
     context+='\nRecommended source audio [shot, FFmpeg mean and peak dBFS, detected pause durations in seconds]. Not loudness certification: '+pack(book['audio'])
     context+='\nChosen version: '+selected+' · '+book['result']+'\nV1 graphics and sound observations (use only if still relevant, never reuse V1 times blindly): '+pack([x for x in report['board'] if x['role'] in ('Motion Graphics Designer','Music & Sound Designer')])
     book['visualLogic']=sequence_logic(book['versions'][selected])
-    reel.finish(book,data,media,call)
+    reel.finish(book,data,media,call,lambda:reel.scene_art(book,data,media,ask,cancel,state))
     check(cancel)
     points=book['points']
     book['timing']=dict(seconds=points[-1]['end'],target=target,delta=round(points[-1]['end']-target,2),shots=len(points))

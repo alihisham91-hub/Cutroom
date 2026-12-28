@@ -109,4 +109,51 @@ class StoryGraphTests(unittest.TestCase):
         directors.direct('/creative',data,state,lambda *args:dict(directions=[dict(title='A',plan='B')]),None,threading.Event())
         self.assertEqual(state['report']['options'][0]['title'],'A')
 
+
+class OriginalDrawingTests(unittest.TestCase):
+    def setUp(self):
+        self.part=dict(color='#ABC789',width=4,path=[[0,0],[20,12],[44,4]],
+                       endPath=[[0,0],[20,-12],[44,4]],
+                       keys=[[0,20,55,100,0,100,0],[100,50,56,110,5,100,100]])
+        self.art=dict(start=.1,event=.7,end=1.8,evidence='Steam above cup',name='Steam',
+                      purpose='Follow the steam',layers=[self.part])
+        self.points=[dict(start=20,end=21,shot=4,description='pour'),dict(start=21,end=22,shot=7,description='reaction')]
+
+    def test_frames_and_cut_boundary(self):
+        import reel
+        c=reel.vector_cue(self.art,20,2,self.points,30)
+        self.assertEqual((c['start'],c['event'],c['end'],c['shot']),(20.1,20.7,21,4))
+        self.assertEqual(c['layers'][0]['keys'][-1][0],630)
+        self.assertEqual(c['layers'][0]['endPath'][1][1],-12)
+        self.assertEqual(c['copy'],'')
+
+    def test_reject_invalid_art(self):
+        import reel
+        for change in [dict(color='alert()'),dict(width=float('nan')),dict(path=[[0,0]]),
+                       dict(endPath=[]),dict(keys=self.part['keys'][::-1]),dict(width=-1)]:
+            with self.assertRaises(ValueError):
+                reel.vector_cue(dict(self.art,layers=[dict(self.part,**change)]),20,2,self.points,30)
+
+    def test_selected_video_to_native_handoff(self):
+        import reel,threading,io,zipfile
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        cut=[dict(id=0,a=10,b=12,shot=7,label='pour')]
+        book=dict(versions={'V1':[],'V2':cut},selected='V2',brief='Demo')
+        media=[dict(fps='30',w=1080,h=1920,rotation=0)]
+        data=dict(key=SimpleNamespace(review=15,mode='local'),model='test',
+                  motion=dict(icons='custom',animation='auto',approved='Only this'))
+        def vision(key,model,prompt,video):
+            self.assertEqual(video,b'chosen footage')
+            return dict(drawings=[self.art,dict(self.art,layers=[])])
+        def text(*args):return dict(plan='test',cues=[])
+        with patch('directors.assembly',return_value=b'chosen footage') as assembly:
+            reel.finish(book,data,media,text,lambda:reel.scene_art(book,data,media,vision,threading.Event(),{}))
+            self.assertIs(assembly.call_args.args[1],cut)
+        self.assertEqual(len(book['warnings']),1)
+        self.assertEqual(book['cues'][1]['items'][0]['kind'],'drawing')
+        with zipfile.ZipFile(io.BytesIO(),'w') as z:
+            reel.export_files(z,book,media)
+            self.assertIn(b'"kind": "drawing"',z.read('Cutroom-Graphics.jsx'))
+
 if __name__=="__main__":unittest.main()
