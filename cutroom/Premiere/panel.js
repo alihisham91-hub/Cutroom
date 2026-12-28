@@ -579,6 +579,14 @@ function discuss(b={},live=false){
  clear(conversations);
  const box=conversations;
  title(box,live?"Live meeting":b.name||"Team Room");
+ if(b.referenceDossier){
+  const d=b.referenceDossier;
+  title(box,"Creative direction · "+d.count+" approved video references");
+  if(d.timing)p(box,"Reference shot interval · "+d.timing.medianInterval+"s median · "+(d.timing.intervalRange||[]).join("–")+"s range","muted");
+  details(box,"Compared reference profiles",d.profiles.map(x=>({name:x.name,kind:x.kind,notes:x.notes,timing:x.timing,samples:x.samples})));
+  if(focusRole&&d.roleGuidance?.[focusRole])details(box,focusRole+" reference patterns",d.roleGuidance[focusRole]);
+  p(box,d.instruction,"muted");
+ }
  if(focusRole)btn(box,"Show all roles",()=>{focusRole="";discuss(b,live)});
  const match=x=>!focusRole||focusRole===x.role;
  if(!(b.discussion||[]).length)p(box,"Run the full team to see shot references, votes and review notes.");
