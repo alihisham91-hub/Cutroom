@@ -690,7 +690,7 @@ btn(socialBox,"Add direction to brief",()=>{
 });
 const companionBox=card(socialBox);
 title(companionBox,"Cutroom 3.0 · Browser Companion");
-p(companionBox,"Search Instagram Reels, TikTok videos and YouTube Shorts in your existing signed-in browser. The extension reads visible links and page text and sends a viewport screenshot as evidence; it never downloads platform video files. Review results before adding them to the reference library.","muted");
+p(companionBox,"Search Instagram Reels, TikTok videos and YouTube Shorts in your existing signed-in browser. The extension reads visible links and page text and captures one viewport screenshot per search page. The current agent workflow uses the collected metadata and your review notes; full video playback analysis is a later integration. It never downloads platform video files. Review results before adding them to the reference library.","muted");
 let companionCode="";
 const companionStatus=p(companionBox,"Not paired · install the companion extension first.","muted");
 const companionResults=el(companionBox,"div");
