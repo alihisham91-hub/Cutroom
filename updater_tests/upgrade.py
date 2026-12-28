@@ -42,7 +42,7 @@ atomic=m.write_atomic
 for start in ['2.7.0','2.7.1','2.7.2']:
     with tempfile.TemporaryDirectory() as td:
         d=Path(td);r=d/'engine';panel=d/'registered';up=d/'updates';helper=up/'Apply.py'
-        (r/'Premiere').mkdir(parents=True);panel.mkdir();up.mkdir()
+        (r/'Premiere').mkdir(parents=True);(r/'Browser-Companion').mkdir();panel.mkdir();up.mkdir()
         source=Path('../Cutroom-'+start+'.zip')
         if source.exists():
             with zipfile.ZipFile(source) as z:old={k:z.read(k) for k in m.FILES}
