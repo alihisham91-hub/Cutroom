@@ -98,3 +98,13 @@ def selected_rows(ids):
     with _lock:
         wanted=set(ids if isinstance(ids,list) else [])
         return [dict(x) for x in _results["items"] if x["id"] in wanted]
+
+def revoke(value):
+    global _token
+    with _lock:
+        if _token and isinstance(value,str) and secrets.compare_digest(value,_token):
+            _token=None
+            _queue.clear()
+            _results.update(status="disconnected",items=[],issues=[],updated=time.time())
+            return True
+        return False
