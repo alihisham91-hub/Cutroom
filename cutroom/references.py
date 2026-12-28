@@ -500,6 +500,7 @@ def learn_feedback(d,state,engine,cancel):
         examples.append(dict(id=key,name=x.get('name','Reference'),
           medianInterval=stats.get('approximateIntervals',{}).get('medianSeconds'),
           firstTransition=stats.get('firstTransition'),changesInFirst3=stats.get('changesInFirst3'),
+          temporal={k:stats.get('temporalAnalysis',{}).get(k) for k in ('sceneChangeCount','sceneChanges','motionSummary','onScreenText') if stats.get('temporalAnalysis',{}).get(k) is not None},
           roles={r:str(x.get('roles',{}).get(r,''))[:160] for r in ROLES}))
     prompt="""You are Cutroom's local editorial-learning analyst. Compare this editor-approved final export's measured temporal characteristics with the selected, editor-approved reference profiles. User corrections are authoritative preferences, not evidence that a measurable claim is true.
 Return JSON only: {"comparison":"up to 180 words, compare rhythm, opening, movement and typography only where evidence exists","lessons":{"Footage Analyst":"short actionable future preference",...}}.
