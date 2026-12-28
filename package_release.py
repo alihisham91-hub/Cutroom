@@ -15,7 +15,7 @@ if os.getenv('GITHUB_REF_TYPE')=='tag' and os.getenv('GITHUB_REF_NAME')!='v'+v:r
 if ('info.version!=="'+v+'"').encode() not in files['Premiere/panel.js']:raise ValueError('Update the version in panel.js')
 if os.getenv('GITHUB_ACTIONS')=='true':
     import subprocess,sys
-    for test in ('queue','upgrade','social','companion','reference_dossier','temporal','learning','semantic','story_graph'):
+    for test in ('queue','upgrade','social','companion','reference_dossier','temporal','learning','semantic','story_graph_tests'):
         subprocess.run([sys.executable,'../updater_tests/'+test+'.py'],cwd=root,env=dict(os.environ,PYTHONPATH='.'),check=True)
     subprocess.run(['node','../updater_tests/panel.cjs'],cwd=root,check=True)
 with zipfile.ZipFile('Cutroom-'+v+'.zip','w',zipfile.ZIP_DEFLATED) as z:
