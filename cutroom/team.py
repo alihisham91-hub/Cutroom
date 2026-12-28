@@ -136,7 +136,8 @@ def sample_tools(pool,media,data,cancel,state):
       dict(canvas=[geometry['w'],geometry['h']],onScreenTypography=typography,safeZoneProxyHints=[[x['shot'],x['edgeTopBottom']] for x in samples],upperLowerDetail=[[x['shot'],*x['edgeTopBottom']] for x in samples],templates=list(data.get('templates',{})),limit=scope+'Lower edge energy suggests a quieter band. Verify faces and captions before placement.'),
       dict(samples=[[x['shot'],x['meanRGB'],x['meanLuma'],x['lumaSD'],x['shadowPct'],x['highlightPct']] for x in samples],limit=scope+'48x32 decoded mean RGB and luma deviation. Compare on original scopes. No automatic grade.')]
     warnings.extend(temporal_warnings+speech_warnings+stem_warnings+semantic_warnings)
-    state['temporalAnalysis']=temporal\n    state['semanticAnalysis']=semantic
+    state['temporalAnalysis']=temporal
+    state['semanticAnalysis']=semantic
     return dict(zip(ROLES,tools)),warnings,samples
 
 def clean(value):
