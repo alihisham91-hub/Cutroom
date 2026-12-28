@@ -2,7 +2,7 @@
   "manifestVersion": 5,
   "id": "com.cutroom.studio.windows",
   "name": "Cutroom",
-  "version": "3.0.9",
+  "version": "3.0.10",
   "main": "index.html",
   "host": {
     "app": "premierepro",
