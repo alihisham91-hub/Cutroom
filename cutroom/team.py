@@ -122,7 +122,9 @@ def sample_tools(pool,media,data,cancel,state):
       dict(medianSelectSeconds=round(statistics.median(lengths),2),targetSeconds=int(data['target']),longest=sorted(range(len(pool)),key=lengths.__getitem__,reverse=True)[:6],limit='Check actual cut length against the brief.'),
       dict(canvas=[geometry['w'],geometry['h']],onScreenTypography=typography,safeZoneProxyHints=[[x['shot'],x['edgeTopBottom']] for x in samples],upperLowerDetail=[[x['shot'],*x['edgeTopBottom']] for x in samples],templates=list(data.get('templates',{})),limit=scope+'Lower edge energy suggests a quieter band. Verify faces and captions before placement.'),
       dict(samples=[[x['shot'],x['meanRGB'],x['meanLuma'],x['lumaSD'],x['shadowPct'],x['highlightPct']] for x in samples],limit=scope+'48x32 decoded mean RGB and luma deviation. Compare on original scopes. No automatic grade.')]
-    warnings.extend(temporal_warnings+speech_warnings+stem_warnings)\n    state['temporalAnalysis']=temporal\n    return dict(zip(ROLES,tools)),warnings,samples
+    warnings.extend(temporal_warnings+speech_warnings+stem_warnings)
+    state['temporalAnalysis']=temporal
+    return dict(zip(ROLES,tools)),warnings,samples
 
 def clean(value):
     if not isinstance(value,str) or not value.strip():raise ValueError('Incomplete team response. Check partial notes.')
