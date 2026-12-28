@@ -7,9 +7,9 @@ REPO='alihisham91-hub/Cutroom'
 API='/repos/'+REPO+'/releases'
 ID='com.cutroom.studio.windows'
 PANEL=['manifest.json','index.html','panel.js','Launch.cmd']
-FILES=['Premiere/'+s for s in PANEL]+[s+'.py' for s in 'app background bootstrap companion directors ears engines hardware maintenance media_intelligence semantic_video pacing performance pipeline references reel sound team timeline'.split()]+['graphics.jsx']+['Browser-Companion/'+s for s in ('manifest.json','background.js','content.js','popup.html','popup.js','README.md')]
+FILES=['Premiere/'+s for s in PANEL]+[s+'.py' for s in 'app background bootstrap companion directors ears engines hardware maintenance media_intelligence semantic_video story_graph pacing performance pipeline references reel sound team timeline'.split()]+['graphics.jsx']+['Browser-Companion/'+s for s in ('manifest.json','background.js','content.js','popup.html','popup.js','README.md')]
 LIMIT=8*1024*1024
-OPTIONAL_FILES={'companion.py','media_intelligence.py','semantic_video.py','Browser-Companion/manifest.json','Browser-Companion/background.js','Browser-Companion/content.js','Browser-Companion/popup.html','Browser-Companion/popup.js','Browser-Companion/README.md'}
+OPTIONAL_FILES={'companion.py','media_intelligence.py','semantic_video.py','story_graph.py','Browser-Companion/manifest.json','Browser-Companion/background.js','Browser-Companion/content.js','Browser-Companion/popup.html','Browser-Companion/popup.js','Browser-Companion/README.md'}
 def number(v):
     if not isinstance(v,str) or not re.fullmatch(r'(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})',v):raise ValueError('Invalid stable version')
     return tuple(map(int,v.split('.')))
