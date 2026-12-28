@@ -20,10 +20,10 @@ with tempfile.TemporaryDirectory() as td:
     baseline()
     current=m.version(r)
     new={k:(b.replace(current.encode(),b'99.0.0') if k.startswith('Premiere/') else b) for k,b in old.items()}
-    marker=('info.version!=="'+current+'"').encode()
-    if marker not in new['Premiere/panel.js']:raise AssertionError('fixture panel version marker missing')
-    new['Premiere/panel.js']=new['Premiere/panel.js'].replace(marker,b'info.version!=="99.0.0"')
-
+    import re
+    panel=old['Premiere/panel.js']
+    new['Premiere/panel.js'],count=re.subn(rb'info\\.version!==["\\'][^"\\']+["\\']',b'info.version!=="99.0.0"',panel,count=1)
+    if count!=1:raise AssertionError('fixture panel version guard missing')
     buf=io.BytesIO()
     with zipfile.ZipFile(buf,'w',8) as z:
         for k,b in new.items():z.writestr(k,b)
