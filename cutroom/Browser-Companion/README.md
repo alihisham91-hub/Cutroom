@@ -29,3 +29,20 @@
 - If the extension says Cutroom is unreachable, start the local engine from Premiere and pair again. Edge is Chromium-based and supports this unpacked Manifest V3 extension.
 - If pairing expires, generate a new code in Premiere.
 - If a platform returns no results, confirm you are signed in, search manually once, then refresh discovery.
+
+
+## Advanced local semantic video models (optional)
+
+Cutroom 3.0.11 can use additional local-only models for action labels, object tracking and cross-shot appearance candidates. These models are not bundled and are never downloaded automatically.
+
+Create `%USERPROFILE%\\Cutroom-Models\\` and place:
+- `yolo11n.pt`: a locally obtained Ultralytics YOLO model. This enables object detection and ByteTrack IDs within each analyzed source shot.
+- `action-recognition\\`: a local Hugging Face video-classification model folder containing `config.json`, model weights and processor configuration. A Kinetics-trained VideoMAE-compatible classifier is suitable.
+
+Install the optional runtime packages in the Cutroom Python environment:
+```powershell
+python -m pip install ultralytics transformers
+```
+PyTorch must also be installed with a build compatible with the computer's CPU/GPU. Model files must already be present locally. Premiere > Sound > Check advanced analysis tools reports which capabilities are actually ready.
+
+Cross-shot product/subject matching compares appearance signatures for the same detected class. These are candidates for editor confirmation, not guaranteed identity or face recognition. Action recognition is a clip-level prediction and may not describe every action in the clip.
