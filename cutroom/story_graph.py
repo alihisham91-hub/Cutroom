@@ -52,18 +52,27 @@ def build(rows,temporal,semantic,speech=None,cross_shot=None):
             nodes.append(node);edges.append({"from":shot_id,"to":node_id,"type":"contains","evidence":"YOLO detections within this source shot"})
         for action in sem.get("actions",[]) if isinstance(sem,dict) else []:
             if not isinstance(action,dict) or not action.get("label"):continue
+            action_start=_time(action.get("start"));action_end=_time(action.get("end"))
             node_id=f"{shot_id}-action-{len(nodes)+1}"
             nodes.append({"id":node_id,"type":"action-prediction","label":_safe(action.get("label"),100),
-                          "confidence":action.get("confidence"),"scope":"clip-level model prediction",
-                          "sequenceStart":round(sequence_start,3),"sequenceEnd":round(sequence_end,3)})
+                          "confidence":action.get("confidence"),"scope":_safe(action.get("scope") or "clip-level model prediction"),
+                          "sequenceStart":round(sequence_start+max(0,min(duration,(action_start-start) if action_start is not None else 0)),3),
+                          "sequenceEnd":round(sequence_start+max(0,min(duration,(action_end-start) if action_end is not None else duration)),3)})
             edges.append({"from":shot_id,"to":node_id,"type":"contains-action","evidence":"Local action-recognition model"})
         for cut in analysis.get("sceneChanges",[]) if isinstance(analysis,dict) else []:
             t=_time(cut)
             if t is None or not start<t<end:continue
             seq=round(sequence_start+t-start,3)
-            nodes.append({"id":f"{shot_id}-transition-{len(nodes)+1}","type":"internal-transition",
-                          "sequenceTime":seq,"sourceTime":t,"transition":"scene-change candidate",
+            node_id=f"{shot_id}-transition-{len(nodes)+1}"
+            nodes.append({"id":node_id,"type":"internal-transition",
+                          "sequenceTime":seq,"sourceTime":t,"transition":"hard-cut candidate",
                           "evidence":"FFmpeg scene score"})
+            techniques.append({"time":seq,"technique":"internal scene cut",
+              "evidence":f"{source_name} at source {t}s · scene score",
+              "viewerMechanism":"A cut can reset visual attention and move the story to a new beat; a motivated cut can preserve the viewer mental model.",
+              "whyItMayWork":"A measurable scene-change candidate occurs at this point.",
+              "risk":"Scene detection can also fire on flashes, fast movement or lighting changes; verify the actual edit.",
+              "confidence":"automated scene-change candidate"})
         for black in analysis.get("blackIntervals",[]) if isinstance(analysis,dict) else []:
             if not isinstance(black,(list,tuple)) or len(black)!=2:continue
             a,b=_time(black[0]),_time(black[1])
@@ -84,9 +93,11 @@ def build(rows,temporal,semantic,speech=None,cross_shot=None):
             if not isinstance(row_speech,dict):continue
             if row_speech.get("source")!=source_name:continue
             for segment in row_speech.get("segments",[])[:100]:
-                if not isinstance(segment,dict):continue
-                t=_time(segment.get("start",segment.get("start_time")))
-                text=_safe(segment.get("text"),180)
+                if isinstance(segment,dict):
+                    t=_time(segment.get("start",segment.get("start_time")));text=_safe(segment.get("text"),180)
+                elif isinstance(segment,(list,tuple)) and len(segment)>=3:
+                    t=_time(segment[0]);text=_safe(segment[2],180)
+                else:continue
                 if t is None or not text or not start<=t<=end:continue
                 node_id=f"{shot_id}-speech-{len(nodes)+1}"
                 nodes.append({"id":node_id,"type":"speech","sequenceTime":round(sequence_start+t-start,3),
