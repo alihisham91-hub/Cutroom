@@ -34,7 +34,7 @@ def direct(action,data,state,ask,proxy,cancel):
     temporal=[]
     if final:
         state['status']='Director · measuring final-export transitions, motion and typography'
-        temporal=[dict(source=title,analysis=media_intelligence.inspect(path,0,min(duration,180),cancel,'deep'))]
+        temporal=[dict(source=title,analysis=media_intelligence.inspect(path,0,duration,cancel,'deep'))]
     else:
         seen=set()
         for row in rows[:12]:
