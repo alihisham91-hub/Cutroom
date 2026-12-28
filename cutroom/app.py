@@ -346,7 +346,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Access-Control-Max-Age','600')
         self.end_headers()
     def do_POST(self):
-        companion_route=self.path in ('/companion/connect','/companion/next','/companion/ingest')
+        companion_route=self.path in ('/companion/connect','/companion/next','/companion/ingest','/companion/disconnect')
         if not self.local_host():return self.send_error(403)
         if companion_route:
             if self.path not in ('/companion/connect','/companion/next','/companion/ingest'):
@@ -363,6 +363,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=='/companion/connect':return self.reply(companion.connect(data))
             if self.path=='/companion/next':return self.reply(companion.next_command() or {})
             if self.path=='/companion/ingest':return self.reply(companion.ingest(data))
+            if self.path=='/companion/disconnect':
+                companion.revoke(self.headers.get('X-Cutroom-Companion',''));return self.reply({'status':'disconnected'})
             if self.path=='/companion/pair':
                 with lock:return self.reply(companion.pair())
             if self.path=='/companion/search':
