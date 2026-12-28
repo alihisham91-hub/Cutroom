@@ -715,14 +715,9 @@ btn(companionBox,"Refresh discovered posts",async()=>{
  if(result.items.length)btn(companionResults,"Save selected browser references",async()=>{
   const ids=result.items.filter(x=>yes("companion"+x.id)).map(x=>x.id);
   if(!ids.length)throw Error("Select at least one post.");
-  const screenshots=await api("companion/screenshots",{ids});
-  const notes="Discovered in signed-in browser. Review screenshots and original posts before adapting. "+result.topic;
-  const selected=result.items.filter(x=>ids.includes(x.id));
-  for(const x of selected){
-   const payload={name:x.source+" · "+(x.title||result.topic),kind:"social",notes:notes+" · "+(x.observation||""),stats:{},links:[{url:x.url,source:x.source,date:x.date||"Undated",title:x.title||"Browser-discovered reference"}],expires:Date.now()/1000+7*86400};
-   await api("social-save",{ids:[x.id],notes:payload.notes});
-  }
-  await refreshRefs();note("Saved "+selected.length+" browser references. Open each original post to review it.");
+  const notes="Discovered in signed-in browser. Open and review each original post before adapting. "+result.topic;
+  const saved=await api("companion/save",{ids,notes});
+  await refreshRefs();note("Saved "+saved.count+" browser references. Open each original post to review it.");
  });
 });
 const research=card(socialBox);
