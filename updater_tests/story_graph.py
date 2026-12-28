@@ -16,13 +16,16 @@ class StoryGraphTests(unittest.TestCase):
             {"shot":5,"source":"camera-b.mov","objects":[{"class":"bottle","trackId":8,"time":4.0,"confidence":.88}],"actions":[{"label":"holding","confidence":.7,"start":3.0,"end":5.0}],"appearanceSignatures":[{"class":"bottle","trackId":8,"hist":[.99,.01]}]}
         ]
         speech=[{"source":"camera-a.mov","segments":[[10.2,10.8,"Introducing the new formula"]]}]
-        matches=[{"sourceA":"camera-a.mov","trackA":4,"sourceB":"camera-b.mov","trackB":8,"class":"bottle","appearanceSimilarity":.99}]
+        matches=[{"sourceA":"camera-a.mov","shotA":2,"trackA":4,"sourceB":"camera-b.mov","shotB":5,"trackB":8,"class":"bottle","appearanceSimilarity":.99}]
         graph=build(rows,temporal,semantic,speech,matches)
         self.assertEqual(graph["summary"]["shots"],2)
         self.assertEqual(graph["summary"]["trackedObjects"],2)
         self.assertEqual(graph["summary"]["actionPredictions"],2)
         self.assertTrue(any(x["type"]=="possible-same-appearance" for x in graph["edges"]))
         self.assertTrue(any(x["type"]=="speech" and x["text"]=="Introducing the new formula" for x in graph["nodes"]))
+        action=next(x for x in graph["nodes"] if x["type"]=="action-prediction" and x["label"]=="holding")
+        self.assertEqual(action["sequenceStart"],2.0)
+        self.assertEqual(action["sequenceEnd"],4.0)
         self.assertTrue(any(x["technique"]=="internal scene cut" for x in graph["techniqueHypotheses"]))
         self.assertTrue(any(x["technique"]=="black/fade transition candidate" for x in graph["techniqueHypotheses"]))
         # Second shot follows the first in edit time even though its source in-point is earlier.
