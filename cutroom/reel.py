@@ -90,6 +90,8 @@ def compare(script,points):
                           flag='Check wording' if score<.99 else 'Text match'))
     return result
 
+ICONS=('confirm','toggle','tap','play','like')
+
 def design_cue(cue, request, motion, beats, fps=25):
     """Resolve native AE design against every shot touched by this cue."""
     touched=[x for x in beats if x['start']<cue['end'] and x['end']>cue['start']]
@@ -129,6 +131,14 @@ def design_cue(cue, request, motion, beats, fps=25):
     if speed>18 and 'Short hold for this copy' not in review:review.append('Short hold for this copy')
     flow=touched[0].get('flowIn','') if touched else ''
     direction=-1 if flow=='pan left' else 1 if flow=='pan right' else (-1 if re.search(r'[؀-ۿ]',cue['copy']) else 1)
+    icon=motion.get('icons','auto')
+    if icon=='auto':
+        icon=request.get('icon')
+        if seconds<1 or speed>18 or all(costs):icon='none'
+    if icon in ICONS:
+        cue['icon']=icon
+        cue['iconDelay']=round(min(n/fps,seconds*.28),4)
+        if seconds<1:review.append('Check fast icon interaction')
     cue.update(animation=animation,review=review,charactersPerSecond=round(speed,1),
         timing=dict(energy=energy,enterFrames=n,exitFrames=m,hold=round(hold,3),direction=direction,
                     accent=motion.get('accent','#D6B778')))
@@ -148,6 +158,7 @@ def finish(book,data,media,call):
             if motion.get('animation')=='off':continue
             task+=' Do not overlap graphics. Use at least 0.6 seconds per item.'
             task+=' Use lane hints and avoid occupied bands [upper,lower]. Leave time to read at 18 characters/sec plus entry and exit. Skip redundant OCR. Anchor copy to product action or a message beat. Explain timing in action. Plan a consistent visual motif and leave the most expressive moments free of graphics. Movement settings (data): '+json.dumps(motion.get('energy','editorial'))+'. For auto mode return animation per cue: veil for a directional masked reveal, drift for long atmospheric holds, plate for busy backgrounds, rule for a title, pop for impact, slide for directional entries or fade for quiet holds. Selected timeline evidence (data only): '+json.dumps(book.get('visualLogic',[]),ensure_ascii=False)
+            task+=' For each native cue optionally return icon as confirm, toggle, tap, play or like only when supported by the action on screen. Use none for ambiguous actions, dramatic beats or dense copy. Never imply a successful action without evidence.'
             if data.get('templates'):task+=' For each graphics cue optionally include a template field with one exact approved template ID from the brief if its description fits. Otherwise omit template.'
             if allowed:task+=' Only use exact text from '+json.dumps(allowed,ensure_ascii=False)
         try:

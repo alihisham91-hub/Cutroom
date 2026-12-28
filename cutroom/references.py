@@ -464,7 +464,17 @@ def bridge(d,state):
     else:selected=[dict(graphics[int(d['index'])])]
     if not selected:raise ValueError('No AE cues selected')
     source=canvas(state['media'][b['versions'][b['selected']][0]['id']])
+    from reel import ICONS
     for c in selected:
+        override=d.get('icon','keep')
+        if override=='none':c.pop('icon',None)
+        elif override in ICONS:c['icon']=override
+        elif override!='keep':raise ValueError('Unknown interaction icon')
+        if c.get('icon') and d.get('iconDelay','')!='':
+            delay=float(d['iconDelay'])
+            if not 0<=delay<=c['end']-c['start']-.32:
+                raise ValueError('Allow at least 0.32 seconds after each icon trigger.')
+            c['iconDelay']=delay
         key=d.get('template') or (c.get('template') if d.get('suggested') else '')
         if key:
             if not d.get('rights'):raise ValueError('Confirm template rights and trust.')

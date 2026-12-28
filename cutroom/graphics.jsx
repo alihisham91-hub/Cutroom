@@ -60,6 +60,91 @@
    if(dup.duration<c.end-c.start)warnings.push("Short template at "+c.start+"s. Check the tail.");
   }
 
+  // One vector layer per interaction. Keyframe or scrub Interaction from 0 to 100.
+  function interaction(c,xy,width,rtl){
+   var icon=comp.layers.addShape(),unit=Math.min(data.w,data.h);
+   icon.name="Interaction | "+c.icon+" | "+c.start;
+   icon.inPoint=c.start;icon.outPoint=c.end;icon.motionBlur=true;
+   var timing=c.timing||{},span=c.end-c.start,delay=c.iconDelay==null?Math.min(.22,.24*span):c.iconDelay;
+   var duration=Math.min((span-delay)*.76,timing.energy=="quiet"? .74:timing.energy=="impact"? .36:.54);
+   var fx=icon.property("ADBE Effect Parade").addProperty("ADBE Slider Control");
+   fx.name="Interaction";
+   var slider=fx.property(1);
+   slider.setValueAtTime(c.start+delay,0);
+   slider.setValueAtTime(c.start+delay+duration,100);
+   var pre='var u=clamp(effect("Interaction")(1)/100,0,1);var p=u*u*u*(10+u*(-15+6*u));';
+   var hex=timing.accent||"#D6B778",gold=[parseInt(hex.substr(1,2),16)/255,parseInt(hex.substr(3,2),16)/255,parseInt(hex.substr(5,2),16)/255];
+   var dark=[.035,.043,.06],white=[1,1,1],ink=gold[0]*.21+gold[1]*.72+gold[2]*.07>.54?dark:white;
+   var root=icon.property("ADBE Root Vectors Group");
+   function part(name,kind,w,h,color,outline){
+    var g=root.addProperty("ADBE Vector Group");g.name=name;
+    var shapes=g.property("ADBE Vectors Group"),item;
+    if(kind=="path"){
+     item=shapes.addProperty("ADBE Vector Shape - Group");
+     var path=new Shape();path.vertices=w;path.closed=!outline;
+     var zero=[];for(var j=0;j<w.length;j++)zero.push([0,0]);
+     path.inTangents=h?h[0]:zero;path.outTangents=h?h[1]:zero;
+     item.property("ADBE Vector Shape").setValue(path);
+    }else if(kind=="rect"){
+     item=shapes.addProperty("ADBE Vector Shape - Rect");
+     item.property("ADBE Vector Rect Size").setValue([w,h]);
+     item.property("ADBE Vector Rect Roundness").setValue(Math.min(w,h)/2);
+    }else{
+     item=shapes.addProperty("ADBE Vector Shape - Ellipse");
+     item.property("ADBE Vector Ellipse Size").setValue([w,h]);
+    }
+    if(outline){
+     var pen=shapes.addProperty("ADBE Vector Graphic - Stroke");
+     pen.property("ADBE Vector Stroke Color").setValue(color);
+     pen.property("ADBE Vector Stroke Width").setValue(outline);
+     pen.property("ADBE Vector Stroke Line Cap").setValue(2);
+     pen.property("ADBE Vector Stroke Line Join").setValue(2);
+    }else shapes.addProperty("ADBE Vector Graphic - Fill").property("ADBE Vector Fill Color").setValue(color);
+    return g;
+   }
+   function drive(g,key,code){g.property("ADBE Vector Transform Group").property("ADBE Vector "+key).expression=pre+code;}
+   function ripple(){
+    var ring=part("Ripple","circle",84,84,gold,4);
+    drive(ring,"Scale","var a=48+92*(1-Math.pow(1-u,3));[a,a]");
+    drive(ring,"Group Opacity","100*Math.sin(Math.PI*u)*(1-u)");
+   }
+   var g;
+   if(c.icon=="toggle"){
+    part("Off","rect",100,58,dark);
+    drive(part("On","rect",100,58,gold),"Group Opacity","100*p");
+    drive(part("Thumb","circle",44,44,white),"Position","[-21+42*p,0]");
+   }else if(c.icon=="confirm"){
+    part("Badge","circle",88,88,gold);
+    g=part("Check","path",[[-21,0],[-6,15],[22,-16]],null,ink,9);
+    var trim=g.property("ADBE Vectors Group").addProperty("ADBE Vector Filter - Trim");
+    trim.property("ADBE Vector Trim End").expression=pre+"100*p";
+    ripple();
+   }else if(c.icon=="play"){
+    part("Disc","circle",90,90,gold);
+    drive(part("Play","path",[[-12,-21],[21,0],[-12,21]],null,ink),"Group Opacity","100*(1-p)");
+    for(var i=-1;i<=1;i+=2){
+     g=part("Pause "+i,"rect",10,38,ink);
+     drive(g,"Position","["+i+"*(4+6*p),0]");drive(g,"Group Opacity","100*p");
+    }
+   }else if(c.icon=="like"){
+    g=part("Heart","path",[[0,39],[-43,-9],[0,-26],[43,-9]],
+     [[[16,-12],[0,19],[-15,-24],[0,-28]],[[-16,-12],[0,-28],[15,-24],[0,19]]],gold);
+    drive(g,"Group Opacity","60+40*p");ripple();
+   }else{
+    part("Target","circle",76,76,gold,5);
+    drive(part("Touch","circle",45,45,gold),"Scale","var a=100-42*Math.sin(Math.PI*p);[a,a]");
+    ripple();
+   }
+   var tr=icon.property("ADBE Transform Group"),s=unit*.00078*100;
+   tr.property("ADBE Position").setValue([xy[0]+(rtl?1:-1)*(width/2+unit*.081),xy[1]]);
+   var scale=tr.property("ADBE Scale"),opacity=tr.property("ADBE Opacity");
+   var intro=Math.min(.22,span*.2),exit=Math.min(.17,span*.2);
+   scale.setValueAtTime(c.start,[s*.76,s*.76]);scale.setValueAtTime(c.start+intro,[s,s]);
+   scale.setValueAtTime(c.end-exit,[s,s]);scale.setValueAtTime(c.end,[s*.92,s*.92]);
+   opacity.setValueAtTime(c.start,0);opacity.setValueAtTime(c.start+intro,100);
+   opacity.setValueAtTime(c.end-exit,100);opacity.setValueAtTime(c.end,0);
+   scale.expression=pre+"value*(1+"+(c.icon=="like"?"0.25":"0.08")+"*Math.sin(Math.PI*p))";
+  }
   function motionAt(anim,u,v,life,energy,dir){
    function clamp(x){return Math.min(1,Math.max(0,x));}
    function smooth(x){x=clamp(x);return x*x*(3-2*x);}
@@ -153,9 +238,11 @@
    if(style.font && prop.value.font!=style.font)warnings.push("Verify font substitution on "+layer.name);
    layer.inPoint=c.start;layer.outPoint=c.end;
    var t=layer.property("ADBE Transform Group"),r=layer.sourceRectAtTime(c.start,false);
-   var scale=Math.min(100,78*data.w/Math.max(1,r.width),12*data.h/Math.max(1,r.height));
+   var scale=Math.min(100,(78*data.w-(c.icon?16*Math.min(data.w,data.h):0))/Math.max(1,r.width),12*data.h/Math.max(1,r.height));
    t.property("ADBE Anchor Point").setValue([r.left+r.width/2,r.top+r.height/2]);
-   t.property("ADBE Position").setValue([data.w/2,data.h*(c.position=="lower"?0.65:0.21)]);
+   var rtlIcon=/[\u0600-\u06ff]/.test(c.copy),center=[data.w/2+(c.icon?(rtlIcon?-1:1)*Math.min(data.w,data.h)*.061:0),data.h*(c.position=="lower"?0.65:0.21)];
+   t.property("ADBE Position").setValue(center);
+   if(c.icon)interaction(c,center,r.width*scale/100,rtlIcon);
    animate(layer,c,r,scale,c.animation||style.animation||"pop",doc.fillColor);
   }
   comp.openInViewer();if(warnings.length)alert(warnings.join("\n"));

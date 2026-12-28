@@ -120,8 +120,8 @@ async function connect(){
   if(!/^[0-9]{4,5}$/.test(port)||+port>65535||+port<1024)throw Error("Bad local port");
   if(port!=="47832")throw Error("Unexpected engine port. Check port.txt in both installations.");
   const info=await identify(port);
-  if(info.version!=="3.0.17")throw Error("Panel 3.0.17 requires engine 3.0.17. Found "+info.version);
-  $("status").textContent="Matched engine 3.0.17 · "+port;
+  if(info.version!=="3.0.18")throw Error("Panel 3.0.18 requires engine 3.0.18. Found "+info.version);
+  $("status").textContent="Matched engine 3.0.18 · "+port;
   const session=entries.find(f=>f.name==="session.txt");
   if(!session)throw Error("Pairing file missing. Reinstall Cutroom.");
   key=(await session.read()).trim();
@@ -171,7 +171,7 @@ function details(a,label,obj){
 }
 btn($("bar"),"Refresh",poll);btn($("bar"),"Stop",async()=>{await api("stop");note("Stop requested. Waiting for cleanup.")});
 const E=pages.Engine,M=pages.Media,B=pages.Brief,S=pages.Sound,T=pages.Edit,R=pages.Review,D=pages.Deliver;
-title(E,"01   /   Local engine · Cutroom 3.0.17");
+title(E,"01   /   Local engine · Cutroom 3.0.18");
 let bar=line(E);btn(bar,"Start engine",launch,true);btn(bar,"Connect",connect);
 p(E,"Automatic startup enabled. If blocked, run Start.cmd from %LOCALAPPDATA%/Cutroom and connect.","muted");
 btn(E,"Shut down engine",async()=>{
@@ -274,6 +274,8 @@ field(B,"script","Script · السكريبت بالمصري","","long").setAttri
 field(B,"style","Sound, captions and motion direction","","long");
 title(B,"Motion graphics · After Effects");
 choose(B,"animation","Text animation",[["auto","Salma chooses per cue"],["veil","Masked reveal"],["drift","Cinematic drift"],["plate","Contrast plate"],["rule","Animated underline"],["pop","Scale + fade"],["slide","Rise + fade"],["fade","Fade"],["off","No graphics"]]);
+const iconOptions=[["auto","Salma chooses"],["none","No icons"],["confirm","Draw check"],["toggle","Switch on"],["tap","Tap ripple"],["play","Play to pause"],["like","Heart pulse"]];
+choose(B,"icons","Interaction icons · native After Effects",iconOptions);
 choose(B,"energy","Movement",[["editorial","Editorial · smooth"],["quiet","Cinema · restrained"],["impact","Impact · fast settle"]]);
 field(B,"accent","Accent color · #RRGGBB","#D6B778");
 field(B,"font","Installed PostScript font name · blank uses AE default");
@@ -305,7 +307,7 @@ function mix(first=yes("first")){
  return {performance:value("performance"),folder:value("assets"),authorized:true,listener:value("listener"),music,sfx,bed:first||yes("bed"),tags:value("tags"),musicFirst:first,strength:value("strength")}
 }
 function projectData(){
- const d={motion:{energy:value("energy"),accent:value("accent"),approved:value("approved"),animation:value("animation"),color:value("ink"),font:value("font")},egypt:yes("egypt"),performance:value("performance"),separateAudio:yes("separateAudio")};
+ const d={motion:{icons:value("icons"),energy:value("energy"),accent:value("accent"),approved:value("approved"),animation:value("animation"),color:value("ink"),font:value("font")},egypt:yes("egypt"),performance:value("performance"),separateAudio:yes("separateAudio")};
  for(const k of ["name","brief","script","style","target","focus","mode","speech","cloud","local"])d[k]=value(k);
  return d
 }
@@ -918,12 +920,14 @@ function motionUI(){
  const assets=refs.filter(x=>["aep","mogrt"].includes(x.kind));
  choose(motionBox,"motionCue","Cue", [["all","All AE cues"],...cues.map((x,i)=>[String(i),x.start+"s · "+x.copy])]);
  for(const x of cues){
-  p(motionBox,x.start+"–"+x.end+"s · "+x.copy+" · "+(x.animation||"text")+" · "+x.position+(x.timing?" · "+x.timing.energy+" · "+x.timing.hold+"s hold":""));
+  p(motionBox,x.start+"–"+x.end+"s · "+x.copy+" · "+(x.animation||"text")+" · "+x.position+(x.icon?" · "+x.icon:"")+(x.timing?" · "+x.timing.energy+" · "+x.timing.hold+"s hold":""));
   if(x.review?.length)p(motionBox,x.review.join(" · "),"muted")
  }
  for(const x of cues)if(x.template){
   const t=assets.find(y=>y.id===x.template);p(motionBox,x.start+"s · "+(t?t.name:"Unavailable template")+" · "+x.copy)
  }
+ choose(motionBox,"iconOverride","Native icon override · applies to selected cues", [["keep","Keep cue design"],...iconOptions.slice(1)]);
+ field(motionBox,"iconDelay","Trigger after cue start · seconds, blank for automatic","");
  choose(motionBox,"motionAsset","Source",[["text","Native editable text"],["recommended","Use suggested templates"],...assets.filter(x=>chosen.has(x.id)).map(x=>[x.id,x.kind+" · "+x.name])]);
  check(motionBox,"trustedAsset","I verified the template, dependencies, project rights and active target.");
  check(motionBox,"useLink","Add to the active linked AE composition",true);
@@ -932,7 +936,7 @@ function motionUI(){
   const a=value("motionAsset"),index=value("motionCue");
   if(a!=="text"&&!yes("trustedAsset"))throw Error("Verify templates first.");
   if(a==="recommended"&&cues.some((x,i)=>(index==="all"||String(i)===index)&&x.template&&!chosen.has(x.template)))throw Error("Reselect the suggested templates in References.");
-  const result=await api("ae-bridge",{index,template:["text","recommended"].includes(a)?"":a,suggested:a==="recommended",linked:yes("useLink"),launch:yes("startAE"),rights:yes("trustedAsset"),skip:assets.filter(x=>x.kind==="mogrt").map(x=>x.id)});
+  const result=await api("ae-bridge",{index,icon:value("iconOverride"),iconDelay:value("iconDelay"),template:["text","recommended"].includes(a)?"":a,suggested:a==="recommended",linked:yes("useLink"),launch:yes("startAE"),rights:yes("trustedAsset"),skip:assets.filter(x=>x.kind==="mogrt").map(x=>x.id)});
   note((result.launched?"Sent to AE. Verify the composition. ":"Run in After Effects via File > Scripts > Run Script File. ")+result.path)
  },true);
  p(motionBox,"MOGRTs are separate. Select one cue and a template. Use empty video and audio tracks. Check template text and duration in Premiere.","muted");
