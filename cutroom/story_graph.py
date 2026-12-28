@@ -45,7 +45,7 @@ def build(rows,temporal,semantic,speech=None,cross_shot=None):
             times=[_time(x.get("time")) for x in observations]
             times=[x for x in times if x is not None]
             node_id=f"{shot_id}-entity-{len(nodes)+1}"
-            node={"id":node_id,"type":"tracked-object","class":cls,"sourceTrackId":track,
+            node={"id":node_id,"type":"tracked-object","class":cls,"sourceTrackId":track,"shotIndex":shot_index,
                   "source":source_name,"firstSeen":round(sequence_start+max(0,min(duration,min(times)-start)),3) if times else sequence_start,
                   "lastSeen":round(sequence_start+max(0,min(duration,max(times)-start)),3) if times else sequence_end,
                   "observations":len(observations),"meanConfidence":round(sum(float(x.get("confidence",0)) for x in observations)/len(observations),3)}
@@ -131,8 +131,8 @@ def build(rows,temporal,semantic,speech=None,cross_shot=None):
     for match in cross_shot[:80]:
         if not isinstance(match,dict):continue
         left=_safe(match.get("sourceA"));right=_safe(match.get("sourceB"))
-        a=next((x for x in nodes if x.get("type")=="tracked-object" and x.get("source")==left and x.get("sourceTrackId")==match.get("trackA")),None)
-        b=next((x for x in nodes if x.get("type")=="tracked-object" and x.get("source")==right and x.get("sourceTrackId")==match.get("trackB")),None)
+        a=next((x for x in nodes if x.get("type")=="tracked-object" and x.get("source")==left and x.get("shotIndex")==match.get("shotA") and x.get("sourceTrackId")==match.get("trackA")),None)
+        b=next((x for x in nodes if x.get("type")=="tracked-object" and x.get("source")==right and x.get("shotIndex")==match.get("shotB") and x.get("sourceTrackId")==match.get("trackB")),None)
         if a and b:
             edges.append({"from":a["id"],"to":b["id"],"type":"possible-same-appearance",
                           "similarity":match.get("appearanceSimilarity"),"status":"candidate; editor confirmation required",
