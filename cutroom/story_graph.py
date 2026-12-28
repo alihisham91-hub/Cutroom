@@ -152,12 +152,20 @@ def build(rows,temporal,semantic,speech=None,cross_shot=None):
               "whyItMayWork":"Blackdetect found a dark interval in the source.",
               "risk":"Could be intentional darkness, underexposure or a camera occlusion rather than an edit transition.",
               "confidence":"transition candidate; verify source"})
+    summary={"shots":sum(x["type"]=="shot" for x in nodes),
+             "trackedObjects":sum(x["type"]=="tracked-object" for x in nodes),
+             "actionPredictions":sum(x["type"]=="action-prediction" for x in nodes),
+             "transitionEvents":sum("transition" in x["type"] for x in nodes),
+             "textEvents":sum(x["type"]=="on-screen-text" for x in nodes),
+             "speechEvents":sum(x["type"]=="speech" for x in nodes)}
+    ordered=sorted(techniques,key=lambda x:x.get("time",0))
+    agent_view={"duration":round(cursor,3),"summary":summary,
+                "shotTimeline":[x for x in nodes if x["type"]=="shot"][:24],
+                "actionPredictions":[x for x in nodes if x["type"]=="action-prediction"][:30],
+                "trackedObjects":[x for x in nodes if x["type"]=="tracked-object"][:40],
+                "identityCandidates":[x for x in edges if x["type"]=="possible-same-appearance"][:40],
+                "transitionEvents":[x for x in nodes if "transition" in x["type"]][:40],
+                "techniqueHypotheses":ordered[:30]}
     return {"duration":round(cursor,3),"nodes":nodes[:1600],"edges":edges[:2400],
-            "techniqueHypotheses":sorted(techniques,key=lambda x:x.get("time",0))[:160],
-            "summary":{"shots":sum(x["type"]=="shot" for x in nodes),
-                       "trackedObjects":sum(x["type"]=="tracked-object" for x in nodes),
-                       "actionPredictions":sum(x["type"]=="action-prediction" for x in nodes),
-                       "transitionEvents":sum("transition" in x["type"] for x in nodes),
-                       "textEvents":sum(x["type"]=="on-screen-text" for x in nodes),
-                       "speechEvents":sum(x["type"]=="speech" for x in nodes)},
+            "techniqueHypotheses":ordered[:160],"summary":summary,"agentView":agent_view,
             "limits":"Action labels and OCR are model predictions. Appearance matches are not proof of identity. Editing-effect explanations are testable hypotheses, not measured viewer emotion or causal proof."}
