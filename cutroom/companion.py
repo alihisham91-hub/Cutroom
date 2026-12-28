@@ -74,10 +74,22 @@ def ingest(data):
         if not valid:continue
         image=str(row.get("screenshot",""))
         if image and (not image.startswith("data:image/jpeg;base64,") or len(image)>1800000):image=""
+        frames=[]
+        total=0
+        for frame in row.get("frames",[])[:8] if isinstance(row.get("frames",[]),list) else []:
+            if not isinstance(frame,dict):continue
+            data=str(frame.get("image",""))
+            if not data.startswith("data:image/jpeg;base64,") or len(data)>420000:continue
+            total+=len(data)
+            if total>2600000:break
+            try:stamp=max(0,min(3600,float(frame.get("time",0))))
+            except (TypeError,ValueError):stamp=0
+            frames.append({"time":stamp,"image":data})
         clean.append({"id":secrets.token_hex(6),"url":url,"source":{"instagram":"Instagram","tiktok":"TikTok","youtube":"YouTube"}[platform],
           "title":str(row.get("title",""))[:220],"author":str(row.get("author",""))[:100],
           "date":str(row.get("date",""))[:40],"views":str(row.get("views",""))[:40],
-          "observation":str(row.get("observation",""))[:500],"screenshot":image})
+          "observation":str(row.get("observation",""))[:500],"watchIssue":str(row.get("watchIssue",""))[:220],
+          "screenshot":image,"frames":frames})
     with _lock:
         known={x["url"] for x in _results["items"]}
         _results["items"].extend(x for x in clean if x["url"] not in known)
@@ -89,7 +101,7 @@ def status():
     with _lock:
         return {"status":_results["status"],"topic":_results.get("topic",""),
           "items":[{k:v for k,v in x.items() if k!="screenshot"} for x in _results["items"]],
-          "screenshots":sum(bool(x.get("screenshot")) for x in _results["items"]),
+          "screenshots":sum(bool(x.get("screenshot")) for x in _results["items"]),"watched":sum(bool(x.get("frames")) for x in _results["items"]),"frames":sum(len(x.get("frames",[])) for x in _results["items"]),
           "issues":list(_results["issues"]),"queued":len(_queue),"updated":_results["updated"]}
 
 def get_screenshots(ids):
