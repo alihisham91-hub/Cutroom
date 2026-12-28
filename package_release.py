@@ -1,7 +1,7 @@
 """Build a public release with no client configuration or local authentication files."""
 import os,re,json,zipfile
 from pathlib import Path
-names=['Premiere/'+k for k in ('manifest.json','index.html','panel.js','Launch.cmd')]+[k+'.py' for k in 'app background bootstrap companion directors ears engines hardware maintenance pacing performance pipeline references reel sound team timeline'.split()]+['graphics.jsx']+[f'Browser-Companion/{k}' for k in ('manifest.json','background.js','content.js','popup.html','popup.js')]
+names=['Premiere/'+k for k in ('manifest.json','index.html','panel.js','Launch.cmd')]+[k+'.py' for k in 'app background bootstrap companion directors ears engines hardware maintenance pacing performance pipeline references reel sound team timeline'.split()]+['graphics.jsx']+[f'Browser-Companion/{k}' for k in ('manifest.json','background.js','content.js','popup.html','popup.js','README.md')]
 root=Path('cutroom')
 for k in names:
     path=root/k
