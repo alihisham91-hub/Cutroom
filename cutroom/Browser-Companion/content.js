@@ -21,8 +21,8 @@ function extract() {
   }return out;
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function watchVideo(){
- const item={url:location.href.split("?")[0],title:document.title.slice(0,220),author:"",views:"",date:"",observation:"",frames:[],watchIssue:""};
+async function watchVideo(expectedUrl){
+ const item={url:expectedUrl||location.href.split("?")[0],title:document.title.slice(0,220),author:"",views:"",date:"",observation:"",frames:[],watchIssue:""};
  const videos=[...document.querySelectorAll("video")].filter(v=>v.readyState>=1||v.getBoundingClientRect().width>100);
  if(!videos.length){item.watchIssue="No accessible video element found. Sign in and open the post manually.";return item}
  const video=videos.sort((a,b)=>(b.getBoundingClientRect().width*b.getBoundingClientRect().height)-(a.getBoundingClientRect().width*a.getBoundingClientRect().height))[0];
@@ -88,6 +88,6 @@ chrome.runtime.onMessage.addListener((message)=>{
   },1800);
  }
  if(message.type==="CUTROOM_WATCH"){
-  watchVideo().then(item=>chrome.runtime.sendMessage({type:"CUTROOM_WATCH_RESULT",item}).catch(()=>{}));
+  watchVideo(message.url).then(item=>chrome.runtime.sendMessage({type:"CUTROOM_WATCH_RESULT",item}).catch(()=>{}));
  }
 });
