@@ -3,14 +3,14 @@ from directors import assembly,check
 from timeline import probe,export,Path,math,json
 
 ROLES={
- 'Footage Analyst':'Point to the strongest visible take, repetitions or coverage gaps. Never assume unused takes exist.',
- 'Creative Director':'Audience, brand promise, concept and whether the final image earns the intended response.',
- 'Director':'Performance, staging, screen direction, emotional beats and clarity of the action.',
- 'Music & Sound Designer':'Plan mood, music energy, silence, dialogue-first mixing, transitions and purposeful effects. Suggest original or client-cleared music only. Do not quote songs. Distinguish measured levels from unheard sound.',
- 'Assembly Editor':'Suggest a feasible shot order or alternate using only observed material. Preserve complete dialogue.',
- 'Senior Editor':'Own rhythm, story structure, reaction timing, motivated cuts, sound bridges and edit feasibility in Premiere. Explain the tradeoff.',
- 'Motion Graphics Designer':'Design restrained After Effects accents, typography, callouts and animated diagrams matched to meaning. Reserve the face and subtitle area. Respect Egyptian Arabic RTL, numbers and English brand names.',
- 'Colorist':'Compare adjacent shots for apparent exposure, white balance, skin and product consistency. Propose a reference shot, Lumetri checks, waveform, RGB parade or vectorscope verification on originals. No fabricated measurements, LUTs or slider values.'
+ 'Footage Analyst':'Use the logged shot descriptions, coverage counts, similar-frame candidates and exposure-outlier samples to identify the strongest usable takes, repetition and coverage gaps. Cite shot IDs. Similar low-resolution frames are only duplicate candidates, never proof. Never assume unlogged footage exists.',
+ 'Creative Director':'Own audience, brand promise and the creative concept. Compare the approved reference dossier: separate recurring patterns from one-off choices and conflicting styles. Translate only relevant principles into an achievable opening, progression and payoff. Client constraints outrank references.',
+ 'Director':'Use the spoken-shot map, source changes and logged action to protect performance, staging, screen direction, emotional beats and clarity. Check that trims do not break an action or dialogue cue. Request pickups only as conditional options.',
+ 'Music & Sound Designer':'Use per-shot measured mean/peak dBFS and pause evidence to plan dialogue-first mixing, silence, music energy and purposeful effects. A pulse estimate can be speech, not a music BPM. Suggest original or client-cleared music only. Do not quote songs or claim to hear audio from silent visual samples.',
+ 'Assembly Editor':'Use source frame rates, short-shot warnings, sampled inter-frame pixel delta and shot labels to propose a feasible order. Pixel delta is only a coarse motion/change signal, not semantic action. Preserve complete dialogue and avoid overlapping source frames.',
+ 'Senior Editor':'Own story structure, reaction timing, measured select durations, target-length tradeoffs, motivated cuts and sound bridges. Compare reference timing with the actual cut, but never force a reference average onto different content. Explain the Premiere edit tradeoff.',
+ 'Motion Graphics Designer':'Use sequence canvas and upper/lower edge-detail hints to suggest restrained After Effects accents, typography and callouts. Edge detail is not face detection or a guaranteed safe zone: verify faces, hands and subtitle areas on playback. Respect Egyptian Arabic RTL, numbers and English brand names.',
+ 'Colorist':'Use sampled mean RGB, luma spread and coarse shadow/highlight percentages to flag shots for inspection, then compare adjacent originals. These low-resolution proxies are not calibrated exposure or white-balance measurements. Propose reference shots and Lumetri waveform, RGB parade or vectorscope checks; never fabricate LUTs or slider values.'
 }
 def checked(fn,fields,stage,cancel,local,verify=None):
     """Repair malformed local replies once. Never invent a vote or retry a billed request."""
