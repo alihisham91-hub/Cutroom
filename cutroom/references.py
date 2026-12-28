@@ -476,7 +476,7 @@ def learn_feedback(d,state,engine,cancel):
     items=read()
     if any(k not in items or items[k].get('kind') in ('aep','mogrt','trend') for k in ids):
         raise ValueError('Refresh and select analyzed video reference profiles.')
-    p=file(d)
+    p=file(dict(path=d.get('file') or d.get('path','')))
     if p.suffix.lower() not in VIDEO:raise ValueError('Choose a finished video export.')
     correction=str(d.get('correction','')).strip()[:1200]
     if not correction:raise ValueError('Describe what you changed or what the agents should do differently next time.')
