@@ -26,10 +26,10 @@ def build(rows,temporal,semantic,speech=None,cross_shot=None):
         if end is None or end<=start:continue
         duration=end-start;sequence_start=cursor;sequence_end=cursor+duration
         source_id=row.get("id");source_name=_safe(row.get("source") or row.get("name") or ("Source "+str(source_id)))
-        temporal_row=temporal_by_shot.get(index,{})
+        temporal_row=temporal_by_shot.get(shot_index,{})
         analysis=temporal_row.get("analysis",{})
-        sem=semantic_by_shot.get(index,{})
-        shot_id="shot-"+str(index+1)
+        sem=semantic_by_shot.get(shot_index,{})
+        shot_index=row.get("shotIndex",index)\n        shot_id="shot-"+str(shot_index+1)
         nodes.append({"id":shot_id,"type":"shot","sequenceStart":round(sequence_start,3),
                       "sequenceEnd":round(sequence_end,3),"source":source_name,
                       "sourceIn":start,"sourceOut":end,"label":_safe(row.get("label") or row.get("name") or shot_id)})
