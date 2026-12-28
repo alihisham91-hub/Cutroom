@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['cutroom/Premiere/manifest.json']
+    paths: ['cutroom/Premiere/panel.js']
     tags: ['v*.*.*']
 permissions:
   contents: write
