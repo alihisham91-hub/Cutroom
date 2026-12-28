@@ -1,5 +1,5 @@
 const BASE="http://127.0.0.1:47832";
-let running=false,watching=false;
+let running=false,watching=false,scanPending=false;
 async function cfg(){return await chrome.storage.local.get(["token","enabled"])}
 async function api(path,body,token){const r=await fetch(BASE+path,{method:"POST",headers:{"Content-Type":"application/json","X-Cutroom-Companion":token||""},body:JSON.stringify(body||{})});if(!r.ok)throw new Error("Cutroom connection failed ("+r.status+")");return r.json()}
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -37,11 +37,11 @@ async function watchPosts(rows,platform,token,searchTabId){
  }
 }
 async function poll(){
- if(running)return;running=true;
+ if(running||watching||scanPending)return;running=true;
  try{
   const c=await cfg();if(!c.token||!c.enabled)return;
   const cmd=await api("/companion/next",{},c.token);
-  if(cmd){const tab=await chrome.tabs.create({url:cmd.url,active:true});if(tab?.id&&await waitTab(tab.id)){await wait(1800);chrome.tabs.sendMessage(tab.id,{type:"CUTROOM_SCAN",platform:cmd.platform}).catch(()=>{});}}
+  if(cmd){const tab=await chrome.tabs.create({url:cmd.url,active:true});if(tab?.id&&await waitTab(tab.id)){await wait(1800);scanPending=true;chrome.tabs.sendMessage(tab.id,{type:"CUTROOM_SCAN",platform:cmd.platform}).catch(()=>{scanPending=false;});}}
  }catch(e){console.warn("Cutroom companion:",e.message)}finally{running=false}
 }
 chrome.alarms.create("cutroom-poll",{periodInMinutes:0.08});
@@ -58,6 +58,7 @@ chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
    reply({ok:true,dataUrl});return;
   }
   if(msg.type==="CUTROOM_SCAN_RESULT"){
+   scanPending=false;
    const c=await cfg();if(!c.token)throw Error("Pair the extension first.");
    let shot="";try{if(sender.tab?.windowId!=null)shot=await chrome.tabs.captureVisibleTab(sender.tab.windowId,{format:"jpeg",quality:42})}catch(_){}
    const rows=(msg.items||[]).map((x,i)=>({...x,screenshot:i===0?shot:""}));
