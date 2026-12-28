@@ -688,6 +688,43 @@ btn(socialBox,"Add direction to brief",()=>{
  controls.focus.value=(value("focus")+"\nVideo type and format · "+value("trendTopic")).trim();
  note("Added to Brief. Recheck any existing story plan.")
 });
+const companionBox=card(socialBox);
+title(companionBox,"Cutroom 3.0 · Browser Companion");
+p(companionBox,"Search Instagram Reels, TikTok videos and YouTube Shorts in your existing signed-in browser. The extension reads visible links and page text and sends a viewport screenshot as evidence; it never downloads platform video files. Review results before adding them to the reference library.","muted");
+let companionCode="";
+const companionStatus=p(companionBox,"Not paired · install the companion extension first.","muted");
+const companionResults=el(companionBox,"div");
+btn(companionBox,"Pair browser extension",async()=>{
+ const result=await api("companion/pair");companionCode=result.code;
+ companionStatus.textContent="One-time pairing code: "+companionCode+" · expires in 5 minutes. Open the extension popup and enter this code.";
+});
+btn(companionBox,"Start browser discovery",async()=>{
+ if(!companionCode)throw Error("Pair the browser extension first.");
+ const topic=value("trendTopic");if(!topic)throw Error("Enter the video type above first.");
+ const result=await api("companion/search",{topic,platforms:["instagram","tiktok","youtube"],market:value("market"),days:value("days")});
+ companionStatus.textContent="Queued "+result.queued+" platform searches. Keep the browser open and signed in.";
+});
+btn(companionBox,"Refresh discovered posts",async()=>{
+ const result=await api("companion/status");clear(companionResults);
+ companionStatus.textContent=result.status+" · "+result.items.length+" posts · "+result.queued+" queued · "+result.screenshots+" viewport captures";
+ for(const x of result.items){
+  const c=card(companionResults);p(c,x.source+" · "+(x.author||"creator not identified"),"agent");p(c,x.title||x.observation||x.url);p(c,[x.date,x.views].filter(Boolean).join(" · "),"muted");
+  btn(c,"Open original post",()=>openWeb(x.url,"Review this social video in your signed-in browser."));
+  check(c,"companion"+x.id,"Select as a reference");
+ }
+ if(result.items.length)btn(companionResults,"Save selected browser references",async()=>{
+  const ids=result.items.filter(x=>yes("companion"+x.id)).map(x=>x.id);
+  if(!ids.length)throw Error("Select at least one post.");
+  const screenshots=await api("companion/screenshots",{ids});
+  const notes="Discovered in signed-in browser. Review screenshots and original posts before adapting. "+result.topic;
+  const selected=result.items.filter(x=>ids.includes(x.id));
+  for(const x of selected){
+   const payload={name:x.source+" · "+(x.title||result.topic),kind:"social",notes:notes+" · "+(x.observation||""),stats:{},links:[{url:x.url,source:x.source,date:x.date||"Undated",title:x.title||"Browser-discovered reference"}],expires:Date.now()/1000+7*86400};
+   await api("social-save",{ids:[x.id],notes:payload.notes});
+  }
+  await refreshRefs();note("Saved "+selected.length+" browser references. Open each original post to review it.");
+ });
+});
 const research=card(socialBox);
 title(research,"Find real posts");
 choose(research,"market","Audience preference",[["egypt","Egypt · Arabic"],["global","Any region"]]);
