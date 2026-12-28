@@ -11,6 +11,9 @@ on:
     branches: [main, 'feature/cutroom-3-browser-companion']
 permissions:
   contents: read
+concurrency:
+  group: cutroom-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   validate:
     runs-on: ubuntu-latest
