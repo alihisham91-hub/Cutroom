@@ -148,6 +148,12 @@ def produce(data):
 
 def execute(route,data):
     state['status']='Checking inference mode and settings…'
+    if route=='/reference-feedback':
+        if not data.get('permission') or data.get('rights') is not True:raise ValueError('Approve local analysis of the final export.')
+        engine=Engine(dict(data,mode='local',speech=''))
+        if engine.name not in verified:
+            engine.visual();verified.add(engine.name)
+        return references.learn_feedback(data,state,engine,cancel)
     if route=='/reference-scan':return references.catalog(data,state,cancel)
     if route=='/reference-trends':return references.trends(data,state,cancel)
     if route in ('/reference-learn','/reference-detect'):
@@ -540,7 +546,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=='/play':
                 m=state['media'][data['id']]
                 return self.reply(proxy(m,max(0,float(data['a'])),min(90,float(data['b'])-float(data['a']))),'video/mp4')
-            if self.path not in ['/reference-scan','/reference-learn','/reference-detect','/reference-trends','/plan','/scan','/analyze','/creative','/rough','/finish','/team','/pipeline','/verify']:return self.send_error(404)
+            if self.path not in ['/reference-scan','/reference-learn','/reference-detect','/reference-trends','/reference-feedback','/plan','/scan','/analyze','/creative','/rough','/finish','/team','/pipeline','/verify']:return self.send_error(404)
             if not lock.acquire(False):raise ValueError('Busy')
             cancel.clear();state.update(busy=True,status='Starting…')
             route=self.path
