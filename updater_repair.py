@@ -68,79 +68,15 @@ def main():
     if not (root / "port.txt").is_file() or not (root / "pairing.key").is_file():
         raise RuntimeError("Cutroom connection files are missing. Nothing was changed.")
 
-    tasklist = Path(os.environ.get("WINDIR", r"C:\\Windows")) / "System32" / "tasklist.exe"
-    if tasklist.is_file():
-        result = subprocess.run(
-            [str(tasklist), "/FI", "IMAGENAME eq Adobe Premiere Pro.exe", "/FO", "CSV", "/NH"],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20
-        )
-        if b"adobe premiere pro.exe" in result.stdout.lower():
-            raise RuntimeError("Save your work and fully close Premiere before running this repair.")
-    if b"background.py" in subprocess.check_output(
-        [str(tasklist), "/FI", "IMAGENAME eq pythonw.exe", "/FO", "CSV", "/NH"],
-        stderr=subprocess.DEVNULL, timeout=20
-    ).lower():
-        raise RuntimeError("Close Cutroom's background engine first, then run this repair again.")
-
-    manifest = json.loads((root / "Premiere" / "manifest.json").read_text(encoding="utf-8-sig"))
-    current = manifest.get("version", "")
-    if current not in ("2.7.0", "2.7.1", "2.7.2") and not current.startswith("3.0."):
-        raise RuntimeError("This repair is for Cutroom 2.7.x or 3.0.x, not " + str(current))
-
-    updater = root / "maintenance.py"
-    hashes_path = root / "installed-hashes.json"
-    safe_file(updater)
-    safe_file(hashes_path)
-    if not updater.is_file() or not hashes_path.is_file():
-        raise RuntimeError("Updater or installed file baseline is missing.")
-    hashes = json.loads(hashes_path.read_text(encoding="utf-8-sig"))
-    expected_old = hashes.get("maintenance.py")
-    old_bytes = updater.read_bytes()
-    old_sha = hashlib.sha256(old_bytes).hexdigest()
-    if expected_old and old_sha != expected_old:
-        raise RuntimeError("maintenance.py differs from its recorded installation baseline. No changes made.")
-    if not expected_old:
-        raise RuntimeError("The installed baseline does not contain maintenance.py. No changes made.")
-
-    print("Downloading the reviewed Cutroom updater...", flush=True)
-    request = urllib.request.Request(SOURCE, headers={"User-Agent": "Cutroom-Updater-Repair"})
-    with urllib.request.urlopen(request, timeout=30) as response:
-        new_bytes = response.read(LIMIT + 1)
-    if len(new_bytes) > LIMIT or git_blob_sha(new_bytes) != EXPECTED_GIT_BLOB:
-        raise RuntimeError("Downloaded updater failed its pinned GitHub integrity check.")
-    compile(new_bytes, str(updater), "exec")
-    if new_bytes == old_bytes:
-        print("The current updater is already installed. No changes needed.", flush=True)
-        return
-
-    hashes["maintenance.py"] = hashlib.sha256(new_bytes).hexdigest()
-    new_hashes = (json.dumps(hashes, sort_keys=True, separators=(",", ":")) + "\\n").encode("utf-8")
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    backup = root / ("updater-repair-backup-" + stamp)
-    backup.mkdir()
-    shutil.copy2(updater, backup / "maintenance.py")
-    shutil.copy2(hashes_path, backup / "installed-hashes.json")
-    print("Saved rollback copies in " + str(backup), flush=True)
-
+    import socket
     try:
-        atomic_write(updater, new_bytes)
-        atomic_write(hashes_path, new_hashes)
-        spec = importlib.util.spec_from_file_location("cutroom_repaired_maintenance", updater)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        module.verify_local(root)
+        port = int((root / "port.txt").read_text(encoding="ascii").strip())
+        if not 1024 <= port <= 65535:
+            raise ValueError()
     except Exception:
-        atomic_write(updater, old_bytes)
-        atomic_write(hashes_path, (backup / "installed-hashes.json").read_bytes())
-        raise
+        raise RuntimeError("Cutroom port configuration is invalid. Nothing was changed.")
+    with socket.socket() as probe:
+        probe.settimeout(1)
+        if probe.connect_ex(("127.0.0.1", port)) == 0:
+            raise RuntimeError("Close the Cutroom background engine before running this repair.")
 
-    print("Updater repair verified. Your footage, projects, pairing and Premiere panel were not changed.", flush=True)
-    print("Reopen Cutroom, check for updates, then install the offered release.", flush=True)
-
-
-if __name__ == "__main__":
-    try:
-        main()
-    except Exception as exc:
-        print("REPAIR STOPPED: " + str(exc), file=sys.stderr)
-        sys.exit(1)
