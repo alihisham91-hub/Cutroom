@@ -26,26 +26,56 @@ async function watchVideo(){
  const videos=[...document.querySelectorAll("video")].filter(v=>v.readyState>=1||v.getBoundingClientRect().width>100);
  if(!videos.length){item.watchIssue="No accessible video element found. Sign in and open the post manually.";return item}
  const video=videos.sort((a,b)=>(b.getBoundingClientRect().width*b.getBoundingClientRect().height)-(a.getBoundingClientRect().width*a.getBoundingClientRect().height))[0];
+ const capture=async()=>{
+  const response=await new Promise(resolve=>chrome.runtime.sendMessage({type:"CUTROOM_CAPTURE_FRAME"},r=>resolve(r?.ok?r.dataUrl:"")));
+  if(response)item.frames.push({time:Number(video.currentTime.toFixed(2)),image:response});
+ };
+ const seek=async(seconds)=>{
+  if(Math.abs(video.currentTime-seconds)<0.4)return;
+  await new Promise(resolve=>{
+   const timer=setTimeout(resolve,5000);
+   const done=()=>{clearTimeout(timer);video.removeEventListener("seeked",done);resolve()};
+   video.addEventListener("seeked",done,{once:true});
+   try{video.currentTime=seconds}catch(_){clearTimeout(timer);resolve()}
+  });
+ };
  try{
   video.scrollIntoView({block:"center",behavior:"instant"});
   video.muted=true;video.playsInline=true;
-  if(video.paused){try{await video.play()}catch(_){
+  const duration=Number.isFinite(video.duration)?video.duration:0;
+  if(duration>0.5&&duration<=45){
+   try{video.currentTime=0}catch(_){}
+   try{await video.play()}catch(_){
     const button=[...document.querySelectorAll("button,[role=button]")].find(x=>/play/i.test((x.getAttribute("aria-label")||"")+" "+(x.innerText||"")));
     if(button)button.click();
     try{await video.play()}catch(__){}
-  }}
-  const start=video.currentTime,deadline=Date.now()+18000;
-  for(let i=0;i<8&&Date.now()<deadline;i++){
-   await sleep(i===0?1800:1600);
-   if(video.readyState<2)continue;
-   if(video.paused&&i>0){try{await video.play()}catch(_){}}
-   const frame=await new Promise(resolve=>chrome.runtime.sendMessage({type:"CUTROOM_CAPTURE_FRAME"},r=>resolve(r?.ok?r.dataUrl:"")));
-   if(frame)item.frames.push({time:Number(video.currentTime.toFixed(2)),image:frame});
-   if(video.ended)break;
+   }
+   const interval=Math.max(1200,Math.min(6000,duration*1000/8));
+   const deadline=Date.now()+45000;
+   let last=-1;
+   for(let i=0;i<8&&Date.now()<deadline;i++){
+    await sleep(interval);
+    if(video.paused&&!video.ended){try{await video.play()}catch(_){}}
+    if(video.currentTime>last+0.15||video.ended){await capture();last=video.currentTime}
+    if(video.ended)break;
+   }
+   item.observation="Automatic playback sampled across "+duration.toFixed(1)+" seconds · "+item.frames.length+" timed frames.";
+  }else if(duration>45){
+   for(let i=0;i<8;i++){
+    const target=Math.max(0,Math.min(duration-0.25,duration*i/7));
+    await seek(target);
+    try{await video.play()}catch(_){}
+    await sleep(1250);
+    await capture();
+    try{video.pause()}catch(_){}
+   }
+   item.observation="Timeline-spaced visual sampling across full "+duration.toFixed(1)+" second duration · "+item.frames.length+" frames.";
+  }else{
+   try{await video.play()}catch(_){}
+   for(let i=0;i<8;i++){await sleep(1500);if(video.currentTime>0.1)await capture();if(video.ended)break}
+   item.observation="Best-effort live/unknown-duration playback sample · "+item.frames.length+" frames.";
   }
-  item.observation="Browser playback attempt · "+item.frames.length+" visible frames · "+Number(video.duration||0).toFixed(1)+"s player duration";
   if(!item.frames.length)item.watchIssue="Playback did not produce visible frame captures. The platform may require a manual play click.";
-  else if(video.paused&&video.currentTime<=start)item.watchIssue="Playback did not advance; captured frames may be static.";
  }catch(e){item.watchIssue=String(e.message||e).slice(0,180)}
  return item;
 }
