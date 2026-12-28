@@ -300,7 +300,7 @@ def analyze_companion(data):
     if data.get('rights') is not True or data.get('permission') is not True:
         raise ValueError('Approve local analysis of browser-captured frames first.')
     ids=data.get('ids',[])
-    if not isinstance(ids,list) or not 1<=len(ids)<=8:raise ValueError('Select one to eight discovered videos.')
+    if not isinstance(ids,list) or not 1<=len(ids)<=8 or len(set(ids))!=len(ids):raise ValueError('Select one to eight unique discovered videos.')
     rows=companion.selected_rows(ids)
     if len(rows)!=len(set(ids)):raise ValueError('Some selected references are no longer available. Refresh discovery.')
     topic=str(data.get('topic','')).strip()[:120]
@@ -337,8 +337,13 @@ def analyze_companion(data):
                         author=item.get('author',''),date=item.get('date',''),views=item.get('views',''))
             state['social']={'topic':topic,'items':[social],'issues':[],'patterns':[],'provider':'browser'}
             state['status']=f'Browser Video Analyst · analyzing {n}/{len(rows)} · {count} captured frames'
-            references.analyze(dict(path=str(video),rights=True,topic=topic,notes=str(data.get('notes',''))[:700],
-                                    post=item['id']),state,engine,proxy,cancel)
+            try:
+                references.analyze(dict(path=str(video),rights=True,topic=topic,notes=str(data.get('notes',''))[:700],
+                                        post=item['id']),state,engine,proxy,cancel)
+            except Exception as exc:
+                if cancel.is_set():raise ValueError('Stopped by editor.')
+                results.append(dict(id=item['id'],url=item['url'],status='Failed',reason=str(exc)[:220]))
+                continue
             results.append(dict(id=item['id'],url=item['url'],profile=social.get('profile'),
                                 coverage=social.get('coverage'),status='Analyzed',frames=count))
     state['companionAnalysis']=results
