@@ -1,7 +1,7 @@
 """Shared footage pass, eight role responses and one editorial decision."""
 from directors import assembly,check
 from timeline import probe,export,Path,math,json
-import media_intelligence,semantic_video
+import media_intelligence,semantic_video,story_graph
 
 ROLES={
  'Footage Analyst':'Use shot logs, dense scene-change timestamps, optical-flow motion estimates, coverage counts, repeated-frame candidates and exposure flags to identify strong takes, transitions and coverage gaps. Cite shot IDs and timestamps. Optical flow is image motion, not guaranteed camera motion; similar frames are not proof of duplicates.',
@@ -126,6 +126,8 @@ def sample_tools(pool,media,data,cancel,state):
     transitions=[[x['shot'],x['analysis']['sceneChanges']] for x in temporal]
     motion=[[x['shot'],x['analysis']['motionSummary']] for x in temporal]
     typography=[[x['shot'],x['analysis']['onScreenText'][:12]] for x in temporal if x['analysis']['onScreenText']]
+    graph_rows=[dict(pool[k],shotIndex=k,source=media[pool[k]['id']]['name']) for k in ids]
+    graph=story_graph.build(graph_rows,temporal,semantic,speech,cross_shot)
     tools=[
       dict(coverage=[sources,len(media)],selects=len(pool),similarFrames=similar[:12],temporalSceneChanges=transitions,detectedObjects=[[x['shot'],x.get('objects',[])[:80]] for x in semantic],subjectTracks=[[x['shot'],x.get('tracks',[])[:40]] for x in semantic],crossShotIdentityCandidates=cross_shot,exposureOutliers=[[x['shot'],x['shadowPct'],x['highlightPct']] for x in samples if x['shadowPct']>35 or x['highlightPct']>25],limit=scope+'Similar luma is not proof of a duplicate. Shadow/highlight percentages are coarse 8-bit proxies, not exposure calibration.'),
       dict(targetSeconds=int(data['target']),availableBeforeOverlap=round(sum(lengths),2),references=len(data.get('references',[])),openingCandidates=[k for k in ids if lengths[k]>=1][:6],limit='Check the opening against the viewer and client objective.'),
@@ -135,10 +137,15 @@ def sample_tools(pool,media,data,cancel,state):
       dict(medianSelectSeconds=round(statistics.median(lengths),2),targetSeconds=int(data['target']),longest=sorted(range(len(pool)),key=lengths.__getitem__,reverse=True)[:6],limit='Check actual cut length against the brief.'),
       dict(canvas=[geometry['w'],geometry['h']],onScreenTypography=typography,safeZoneProxyHints=[[x['shot'],x['edgeTopBottom']] for x in samples],upperLowerDetail=[[x['shot'],*x['edgeTopBottom']] for x in samples],templates=list(data.get('templates',{})),limit=scope+'Lower edge energy suggests a quieter band. Verify faces and captions before placement.'),
       dict(samples=[[x['shot'],x['meanRGB'],x['meanLuma'],x['lumaSD'],x['shadowPct'],x['highlightPct']] for x in samples],limit=scope+'48x32 decoded mean RGB and luma deviation. Compare on original scopes. No automatic grade.')]
+    role_tools=dict(zip(ROLES,tools))
+    for role in ('Footage Analyst','Creative Director','Director','Assembly Editor','Senior Editor','Motion Graphics Designer'):
+        role_tools[role]['connectedStoryGraph']=graph
+        role_tools[role]['techniqueHypotheses']=graph['techniqueHypotheses'][:40]
     warnings.extend(temporal_warnings+speech_warnings+stem_warnings+semantic_warnings)
     state['temporalAnalysis']=temporal
     state['semanticAnalysis']=semantic
-    return dict(zip(ROLES,tools)),warnings,samples
+    state['storyGraph']=graph
+    return role_tools,warnings,samples
 
 def clean(value):
     if not isinstance(value,str) or not value.strip():raise ValueError('Incomplete team response. Check partial notes.')
@@ -175,7 +182,8 @@ def team(data,state,ask,proxy,cancel):
         context+='\nV1 source audio [shot, FFmpeg mean and maximum dBFS, detected pause lengths in seconds]. Not LUFS: '+json.dumps(data['audioStats'])
     board=[];discussion=[]
     report={'team':True,'title':title,'duration':round(duration,2),'summary':'Partial review. No final recommendation yet.',
-        'board':board,'discussion':discussion,'notes':[],'protect':'','dissent':'','focus':data.get('focus',''),'brief':data['brief'],'model':model,'tools':tool_evidence,'toolWarnings':tool_warnings,'toolSamples':tool_samples}
+        'board':board,'discussion':discussion,'notes':[],'protect':'','dissent':'','focus':data.get('focus',''),'brief':data['brief'],'model':model,'tools':tool_evidence,'toolWarnings':tool_warnings,'toolSamples':tool_samples,
+        'storyGraph':state.get('storyGraph'),'techniqueHypotheses':(state.get('storyGraph') or {}).get('techniqueHypotheses',[])}
     state['report']=report
     def call(prompt,video=None):
         check(cancel)
