@@ -19,7 +19,7 @@ async function watchPosts(rows,platform,token,searchTabId){
    try{await chrome.tabs.sendMessage(tabId,{type:"CUTROOM_WATCH",platform,url:item.url})}
    catch(_){await api("/companion/ingest",{platform,items:[{...item,watchIssue:"Content script unavailable on this post"}]},token);continue}
    await chrome.storage.session.remove("watchResult");
-   const deadline=Date.now()+45000;let done=false;
+   const deadline=Date.now()+240000;let done=false;
    while(Date.now()<deadline&&!done){
     await wait(900);
     const state=await chrome.storage.session.get("watchResult");
