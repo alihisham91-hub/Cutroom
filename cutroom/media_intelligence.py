@@ -15,11 +15,12 @@ def capabilities():
     tess=shutil.which("tesseract")
     demucs=shutil.which("demucs")
     model_cached=False
-    try:
-        import torch
-        checkpoint=Path(torch.hub.get_dir())/"checkpoints"/"955717e8-8726e21a.th"
-        model_cached=checkpoint.is_file()
-    except Exception:pass
+    if demucs:
+        try:
+            import torch
+            checkpoint=Path(torch.hub.get_dir())/"checkpoints"/"955717e8-8726e21a.th"
+            model_cached=checkpoint.is_file()
+        except Exception:pass
     langs=[]
     if tess:
         try:
