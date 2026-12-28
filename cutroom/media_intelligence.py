@@ -36,7 +36,9 @@ def inspect(path,start=0,duration=None,cancel=None,detail="standard"):
     _check(cancel)
     meta=json.loads(run("ffprobe","-v","error","-select_streams","v:0","-show_entries","stream=width,height,r_frame_rate:format=duration","-of","json",str(p)))
     stream=meta["streams"][0];total=float(meta["format"]["duration"])
-    start=max(0,float(start));duration=max(.05,min(float(duration or total-start),total-start))
+    start=max(0,float(start))
+    if not math.isfinite(start) or start>=total:raise ValueError("Analysis start is outside the video.")
+    duration=max(.05,min(float(duration or total-start),total-start))
     if not math.isfinite(duration) or duration<=0:raise ValueError("Invalid analysis interval.")
     fps=2.0 if detail=="deep" else 1.0
     count=min(180 if detail=="deep" else 90,max(2,int(math.ceil(duration*fps))))
@@ -71,7 +73,7 @@ def inspect(path,start=0,duration=None,cancel=None,detail="standard"):
             previous=None;previous_t=None
             for i,t in enumerate(stamps):
                 _check(cancel)
-                cap.set(cv2.CAP_PROP_POS_MSEC,t*1000)
+                cap.set(cv2.CAP_PROP_POS_MSEC,(start+t)*1000)
                 ok,frame=cap.read()
                 if not ok:continue
                 h,w=frame.shape[:2]
