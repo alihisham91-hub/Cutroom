@@ -8,7 +8,7 @@ on:
       - 'updater_tests/**'
       - '.github/workflows/companion-ci.yml'
   push:
-    branches: ['feature/cutroom-3-browser-companion']
+    branches: [main, 'feature/cutroom-3-browser-companion']
 permissions:
   contents: read
 jobs:
