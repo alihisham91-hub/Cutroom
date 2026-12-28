@@ -300,7 +300,7 @@ def analyze(d,state,engine,proxy,cancel):
     try:
         from media_intelligence import inspect
         state['status']='Analyzing dense temporal motion, transitions and on-screen typography'
-        temporal=inspect(p,0,min(duration,180),cancel,'deep')
+        temporal=inspect(p,0,duration,cancel,'deep')
         stats['temporalAnalysis']=dict(sampleRate=temporal['sampleRate'],temporalSamples=temporal['temporalSamples'],
           sceneChanges=temporal['sceneChanges'][:80],sceneChangeCount=temporal['sceneChangeCount'],
           blackIntervals=temporal['blackIntervals'][:30],motionSummary=temporal['motionSummary'],
