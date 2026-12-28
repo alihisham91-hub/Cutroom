@@ -527,6 +527,24 @@ function render(){
  const m=state.mix,b=state.production;if(!b||!b.selected)return;
  title(delivery,b.name+" · "+b.selected);
  p(delivery,"Team snapshot only. Subsequent manual changes stay in the working cut.","muted");
+ const learning=card(delivery);
+ title(learning,"Continuous learning · compare your approved final export");
+ p(learning,"Select the same approved video references in References, choose the final export after your manual Premiere corrections, and tell Cutroom what you changed. The local agent compares timing, motion and typography and stores role-specific lessons on this PC.","muted");
+ field(learning,"finalExport","Approved final export");btn(learning,"Choose final export",()=>pick("finalExport",false));
+ field(learning,"learningCorrection","What did you change, and what should the agents learn?","Example: slower opening, fewer graphics, hold the product hero longer, preserve the complete Egyptian Arabic punchline.","long");
+ check(learning,"learningRights","I own or am authorized to analyze this final export and save these local learning notes.");
+ btn(learning,"Compare final export and save learning",()=>{
+  if(!chosen.size||chosen.size>8||!yes("refConsent"))throw Error("Select and approve one to eight analyzed video profiles in References first.");
+  if(!value("finalExport"))throw Error("Choose the final approved export.");
+  if(!value("learningCorrection"))throw Error("Describe your corrections so the agents can learn your preferences.");
+  if(!yes("learningRights"))throw Error("Confirm rights to analyze this export.");
+  const data={file:value("finalExport"),references:Array.from(chosen),correction:value("learningCorrection"),
+    rights:true,permission:true,mode:"local",local:value("local"),speech:"",name:b.name,target:value("target"),
+    brief:value("brief"),focus:value("focus"),performance:value("performance")};
+  controls.learningRights.checked=false;
+  return job("reference-feedback",data);
+ },true);
+ if(state.learning)details(learning,"Last saved learning",state.learning);
  btn(delivery,"Import picture + source audio",()=>importCut("picture"));
  if(m){
   btn(delivery,"Import editable mix",()=>importCut("mix"),true);btn(delivery,"Import rendered levels",()=>importCut("render"));
