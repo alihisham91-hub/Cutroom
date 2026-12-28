@@ -146,7 +146,7 @@ def audio_separation(path,start,duration,outdir,cancel):
     digest=hashlib.sha256((str(p)+":"+str(start)+":"+str(duration)+":"+str(p.stat().st_mtime_ns)).encode()).hexdigest()[:16]
     target=folder/digest
     if (target/"vocals.wav").is_file() and (target/"no_vocals.wav").is_file():
-        return {"folder":str(target),"cached":True}
+        return {"folder":str(target),"vocals":str(target/"vocals.wav"),"noVocals":str(target/"no_vocals.wav"),"cached":True}
     with tempfile.TemporaryDirectory(prefix="Cutroom-stem-") as temp:
         wav=Path(temp)/"source.wav"
         run("ffmpeg","-nostdin","-v","error","-ss",str(start),"-i",str(p),"-t",str(duration),
