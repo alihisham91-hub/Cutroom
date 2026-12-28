@@ -399,7 +399,7 @@ class Handler(BaseHTTPRequestHandler):
         companion_route=self.path in ('/companion/connect','/companion/next','/companion/ingest','/companion/disconnect')
         if not self.local_host():return self.send_error(403)
         if companion_route:
-            if self.path not in ('/companion/connect','/companion/next','/companion/ingest'):
+            if self.path not in ('/companion/connect','/companion/next','/companion/ingest','/companion/disconnect'):
                 return self.send_error(403)
             if self.path!='/companion/connect' and not companion.authorized(self.headers.get('X-Cutroom-Companion','')):
                 return self.send_error(403)
