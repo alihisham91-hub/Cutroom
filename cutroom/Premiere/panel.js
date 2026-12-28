@@ -492,6 +492,15 @@ function review(){
  clear(report);const b=state.production,r=state.report;
  if(r){
   title(report,r.title||"Latest report");p(report,r.summary||"");
+  if(r.storyGraph){
+   const g=r.storyGraph;
+   title(report,"Connected visual story · "+(g.duration||0)+"s");
+   p(report,(g.summary?.shots||0)+" shots · "+(g.summary?.trackedObjects||0)+" tracked objects · "+(g.summary?.actionPredictions||0)+" action predictions · "+(g.summary?.transitionEvents||0)+" transition events · "+(g.summary?.textEvents||0)+" text events · "+(g.summary?.speechEvents||0)+" speech events","muted");
+   details(report,"Story graph · shots, actions, products and transitions",g);
+   details(report,"Why the editing techniques may work",g.techniqueHypotheses||[]);
+   p(report,g.limits||"","muted");
+  }
+  if(r.toolWarnings?.length)details(report,"Analysis tool limitations and warnings",r.toolWarnings);
   for(const x of [...(r.options||[]),...(r.notes||[])]){
    const c=card(report);inspect(c,x);btn(c,"Append to brief",()=>{controls.brief.value=value("brief")+"\n"+(x.plan||x.edit);note("Added to Brief.")})
   }
