@@ -386,11 +386,11 @@ def attach(d):
             durations.append(float(med))
             if stats.get('firstTransition') is not None:hooks.append(float(stats['firstTransition']))
         row=dict(id=k,name=x.get('name','Reference'),kind=x.get('kind','unknown'),
-                 roles={r:str(x.get('roles',{}).get(r,'No supported observation.'))[:220] for r in ROLES},
+                 roles={r:str(x.get('roles',{}).get(r,'No supported observation.'))[:170] for r in ROLES},
                  timing={key:stats.get(key) for key in ('duration','analyzedWindows','plannedWindows','coverage','firstTransition','changesInFirst3','approximateIntervals','audioSample') if stats.get(key) is not None},
-                 samples=(x.get('samples') or [])[:12],notes=str(x.get('notes',''))[:450])
+                 samples=[str(sample)[:220] if isinstance(sample,str) else sample for sample in (x.get('samples') or [])[:4]],notes=str(x.get('notes',''))[:220])
         profiles.append(row)
-        examples.append(dict(kind=row['kind'],notes=row['notes'],roles=row['roles'],timing=row['timing']))
+        examples.append(dict(kind=row['kind'],name=row['name'],notes=row['notes'],timing=row['timing']))
     if durations:
         d['referenceMetrics']=dict(videos=len(durations),medianInterval=round(statistics.median(durations),3),
           intervalRange=[round(min(durations),3),round(max(durations),3)],firstTransitions=hooks)
