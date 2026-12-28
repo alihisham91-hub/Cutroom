@@ -1,7 +1,7 @@
-# Cutroom 3.0 Browser Companion
+# Cutroom Browser Companion · Edge
 
 ## Install the browser companion (Microsoft Edge)
-1. Update Cutroom to 3.0.0 and fully restart Premiere Pro.
+1. Update Cutroom to 3.0.1 and fully restart Premiere Pro.
 2. In Microsoft Edge, open `edge://extensions`.
 3. Turn on **Developer mode**.
 4. Choose **Load unpacked** and select the `Browser-Companion` folder at the root of the extracted Cutroom 3.0 release ZIP.
@@ -11,11 +11,11 @@
 8. Keep Edge open, signed in, and allow the video tab to remain visible during playback sampling. Enter the video category in Cutroom and start discovery.
 
 ## What it does
-- Opens searches in your existing Chrome profile for Instagram, TikTok and YouTube Shorts.
+- Opens searches in your existing Edge profile for Instagram, TikTok and YouTube Shorts.
 - Reads post links and visible page text from the search results DOM.
 - Opens individual discovered posts, attempts muted playback, and captures up to eight timed viewport frames per video while the Edge tab remains active.
 - Sends the frames and post metadata to the local Cutroom engine for local vision analysis. No social video file is downloaded.
-- Lets you select posts in Premiere and save their links and notes into the local reference library.
+- Lets you select posts in Premiere, run local visual analysis, and save approved references into the local library.
 
 ## Important limitations
 - This first companion release does **not** download or extract social-platform video files, bypass login, defeat DRM, or automate likes/follows.
