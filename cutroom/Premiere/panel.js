@@ -43,7 +43,7 @@ for(const n of [...mainTabs,"Media","Brief","Sound","Edit","Review","Deliver"]){
 async function api(route,data={},binary=false){
  if(!token)throw Error("Connect in Settings first.");
  const r=await fetch(base+route,{method:"POST",headers:{"Content-Type":"application/json","X-Cut":token},body:JSON.stringify(data)});
- if(!r.ok){if(r.status===403)throw Error("Reconnect to the engine.");let err;try{err=(await r.json()).error}catch(_){}throw Error(err||"Engine request failed.")}
+ if(!r.ok){if(r.status===403)throw Error("Pairing rejected. Check the registered panel and engine pairing.");let err;try{err=(await r.json()).error}catch(_){}throw Error(err||"Engine request failed.")}
  return binary?r.arrayBuffer():r.json();
 }
 async function poll(){
@@ -80,7 +80,24 @@ async function job(route,data){
  if(route==="pipeline"){focusRole="";show("Team Room")}
  await poll()
 }
+async function identify(port){
+ const errors=[];
+ for(const host of ["localhost","127.0.0.1"]){
+  const url="http://"+host+":"+port+"/";
+  let response;
+  try{response=await fetch(url+"cutroom-identity",{redirect:"error"})}
+  catch(e){errors.push(host+" · "+String(e.message||e));continue}
+  if(!response.ok||response.redirected)throw Error("Unexpected service on "+port+". No pairing key sent.");
+  const info=await response.json();
+  if(info.id!=="com.cutroom.studio.windows")throw Error("Unexpected local service. No pairing key sent.");
+  base=url;return info
+ }
+ const denied=errors.every(x=>/permission denied|manifest entry/i.test(x));
+ const err=Error(denied?"Premiere denied both local addresses. Fully quit Premiere and check the registered panel manifest.":"Engine unreachable. "+errors.join(" / "));
+ err.retry=!denied;throw err
+}
 async function connect(){
+ token="";
  let key="";
  if(!key){
   const entries=await (await fs.getPluginFolder()).getEntries();
@@ -88,11 +105,10 @@ async function connect(){
   if(!config)throw Error("Missing connection settings. Install the migration package.");
   const port=(await config.read()).trim();
   if(!/^[0-9]{4,5}$/.test(port)||+port>65535||+port<1024)throw Error("Bad local port");
-  base="http://127.0.0.1:"+port+"/";
-  const identity=await fetch(base+"cutroom-identity");
-  const info=await identity.json();if(!identity.ok||info.id!=="com.cutroom.studio.windows")throw Error("Unexpected local service. No pairing key sent.");
-  if(info.version!=="2.7.1")throw Error("Panel 2.7.1 requires engine 2.7.1. Found "+info.version);
-  $("status").textContent="Matched engine 2.7.1 · "+port;
+  if(port!=="47832")throw Error("Unexpected engine port. Check port.txt in both installations.");
+  const info=await identify(port);
+  if(info.version!=="2.7.2")throw Error("Panel 2.7.2 requires engine 2.7.2. Found "+info.version);
+  $("status").textContent="Matched engine 2.7.2 · "+port;
   const session=entries.find(f=>f.name==="session.txt");
   if(!session)throw Error("Pairing file missing. Reinstall Cutroom.");
   key=(await session.read()).trim();
@@ -107,13 +123,13 @@ function launch(){
 }
 async function startEngine(){
  $("status").textContent="Connecting to Cutroom…";
- try{await connect();return}catch(e){if(e.message.includes("requires engine"))throw e}
+ try{await connect();return}catch(e){if(!e.retry)throw e}
  $("status").textContent="Starting local engine…";
  const root=await fs.getPluginFolder();
  let msg;try{msg=await uxp.shell.openPath(root.nativePath+"\\Launch.cmd","Start the local Cutroom processing engine.")}catch(e){msg=e.message||"Launch blocked."}
  if(msg)throw Error("Run Start.cmd once and click Connect. "+msg);
- for(let i=0;i<35;i++){await new Promise(r=>setTimeout(r,600));try{await connect();return}catch(e){if(e.message.includes("requires engine"))throw e}}
- note("Check %LOCALAPPDATA%/Cutroom/engine.log, then retry.")
+ for(let i=0;i<35;i++){await new Promise(r=>setTimeout(r,600));try{await connect();return}catch(e){if(!e.retry)throw e}}
+ throw Error("Engine did not respond on port 47832. Check %LOCALAPPDATA%/Cutroom/engine.log.")
 }
 async function save(name,data,binary=false){
  const file=await fs.getFileForSaving(name,{types:[name.split(".").pop()]});
@@ -142,7 +158,7 @@ function details(a,label,obj){
 }
 btn($("bar"),"Refresh",poll);btn($("bar"),"Stop",async()=>{await api("stop");note("Stop requested after the current task.")});
 const E=pages.Engine,M=pages.Media,B=pages.Brief,S=pages.Sound,T=pages.Edit,R=pages.Review,D=pages.Deliver;
-title(E,"01   /   Local engine · Cutroom 2.7.1");
+title(E,"01   /   Local engine · Cutroom 2.7.2");
 let bar=line(E);btn(bar,"Start engine",launch,true);btn(bar,"Connect",connect);
 p(E,"Automatic startup enabled. If blocked, run Start.cmd from %LOCALAPPDATA%/Cutroom and connect.","muted");
 btn(E,"Shut down engine",async()=>{
@@ -155,6 +171,10 @@ const badge=btn($("bar"),"Updates",()=>{show("Engine");$("workspace").scrollTop=
 const updateCard=card(E);
 title(updateCard,"Updates");
 p(updateCard,"GitHub · alihisham91-hub/Cutroom · automatic check on connection","muted");
+btn(updateCard,"Check installation",async()=>{
+ const result=await api("updates/diagnose");
+ updateLast.textContent="Verified "+result.version+" · "+base+" · pairing, registered files and updater OK"
+});
 const updateLast=p(updateCard,"","muted"),updateMsg=p(updateCard,"Checks when the panel connects.");
 async function checkRelease(){
  available="";installUpdate.disabled=true;badge.textContent="Updates";
@@ -171,7 +191,7 @@ async function checkRelease(){
  }catch(e){updateMsg.textContent=e.message}
 }
 btn(updateCard,"Check for updates",checkRelease);
-p(updateCard,"Save every handoff and edit before queuing. Quit Premiere, approve the Windows prompt, then wait for the completion message.","muted");
+p(updateCard,"Windows updater · no PowerShell required. Save each handoff and edit before queuing. Quit Premiere, approve the Windows prompt, then wait for the completion message.","muted");
 const installUpdate=btn(updateCard,"Install on exit",async()=>{
  if(dirty||waiting)throw Error("Save manual changes and wait for processing first.");
  if(!available)throw Error("Check for a new release first.");

@@ -282,19 +282,22 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length',str(len(data)));self.send_header('X-Frame-Options','DENY')
         self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; frame-ancestors 'none'")
         self.end_headers();self.wfile.write(data)
+    def local_host(self):
+        port=str(self.server.server_port)
+        return self.headers.get('Host') in ('127.0.0.1:'+port,'localhost:'+port)
     def do_GET(self):
-        if self.path=='/cutroom-identity' and self.headers.get('Host')==host:
+        if self.path=='/cutroom-identity' and self.local_host():
             return self.reply(dict(id=maintenance.ID,version=maintenance.version(ROOT)))
         self.send_error(404)
     def do_POST(self):
-        if self.headers.get('Host')!=host or self.headers.get('X-Cut')!=token:return self.send_error(403)
+        if not self.local_host() or self.headers.get('X-Cut')!=token:return self.send_error(403)
         try:
             data=json.loads(self.rfile.read(min(5000000,int(self.headers['Content-Length']))))
             if self.path=='/state' and not state['busy']:return self.reply({k:v for k,v in state.copy().items() if not k.startswith('_')})
             if self.path=='/resources':return self.reply(dict(perf.status(data.get('performance')),busy=state['busy']))
             if self.path=='/panel':return self.reply(panel_status())
             if self.path.startswith('/updates/'):
-                return self.reply(updates.run(self.path[9:],data,self.server,state,lock))
+                return self.reply(updates.run(self.path[9:],data,getattr(self.server,'primary',self.server),state,lock))
             if updates.queued:raise ValueError('Close Premiere to update, or cancel the queued update.')
             if self.path=='/stop':cancel.set();return self.reply({})
             if state['busy']:raise ValueError('Busy')
@@ -314,7 +317,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply({})
             if self.path=='/shutdown':
                 self.reply({})
-                threading.Thread(target=self.server.shutdown,daemon=True).start()
+                threading.Thread(target=getattr(self.server,'primary',self.server).shutdown,daemon=True).start()
                 return
             if self.path=='/panel-file':return self.reply(panel_file(data['version']))
             if self.path=='/working-file':
@@ -401,10 +404,22 @@ if __name__=='__main__':
     ThreadingHTTPServer.allow_reuse_address=False
     try:server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
     except OSError:sys.exit('Local port '+str(port)+' is busy. Restart Windows or run the migration again.')
-    host='127.0.0.1:'+str(server.server_port)
     token=(ROOT/'pairing.key').read_text(encoding='ascii').strip()
     if not re.fullmatch(r'[A-Za-z0-9_-]{43}',token):sys.exit('Run setup to repair pairing.')
+    import socket
+    class LocalV6(ThreadingHTTPServer):
+        address_family=socket.AF_INET6
+    v6=None
+    try:v6=LocalV6(('::1',port),Handler)
+    except OSError as exc:
+        if exc.errno in (98,10048):raise SystemExit('IPv6 loopback port already in use.')
+        print('IPv6 unavailable. Using IPv4 loopback.',flush=True)
+    if v6:
+        v6.primary=server
+        threading.Thread(target=v6.serve_forever,daemon=True).start()
     print('Cutroom engine ready',flush=True)
     try:server.serve_forever()
     except KeyboardInterrupt:pass
-    finally:server.server_close()
+    finally:
+        server.server_close()
+        if v6:v6.shutdown();v6.server_close()
