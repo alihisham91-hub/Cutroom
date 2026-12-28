@@ -33,7 +33,7 @@
 
 ## Advanced local semantic video models (optional)
 
-Cutroom 3.0.11 can use additional local-only models for action labels, object tracking and cross-shot appearance candidates. These models are not bundled and are never downloaded automatically.
+Cutroom 3.0.12 can use additional local-only models for action labels, object tracking and cross-shot appearance candidates. These models are not bundled and are never downloaded automatically.
 
 Create `%USERPROFILE%\\Cutroom-Models\\` and place:
 - `yolo11n.pt`: a locally obtained Ultralytics YOLO model. This enables object detection and ByteTrack IDs within each analyzed source shot.
