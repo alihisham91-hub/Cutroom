@@ -164,8 +164,8 @@ def cross_shot_matches(results,threshold=.86):
                     if len(av)!=len(bv) or not av:continue
                     score=sum(x*y for x,y in zip(av,bv))
                     if score>=threshold:
-                        matches.append({"sourceA":left.get("source"),"trackA":a["trackId"],
-                          "sourceB":right.get("source"),"trackB":b["trackId"],
+                        matches.append({"sourceA":left.get("source"),"shotA":left.get("shot"),"trackA":a["trackId"],
+                          "sourceB":right.get("source"),"shotB":right.get("shot"),"trackB":b["trackId"],
                           "class":a["class"],"appearanceSimilarity":round(score,3),
                           "status":"candidate - verify identity visually"})
     return sorted(matches,key=lambda x:-x["appearanceSimilarity"])[:100]
