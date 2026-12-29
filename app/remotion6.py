@@ -64,7 +64,7 @@ def render(engine,c,d,settings):
     cfg=dict(layers=[a['name'] for a in c['components']],params=c.get('params',{}),width=w,height=h,frames=seconds*30,source=bool(source),alpha=settings['alpha'])
     lab.save(d/'project.json',cfg); lab.save(d/'design.json',c)
     if source:
-        timeline.run('ffmpeg','-v','error','-y','-i',source,'-t',str(seconds),'-vf',f'scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1','-an','-preset','veryfast','-pix_fmt','yuv420p',str(d/'plate.mp4'))
+        timeline.run('ffmpeg','-v','error','-y','-i',source,'-t',str(seconds),'-vf',(f'scale={w}:{h},fps=30,setsar=1' if settings.get('sourceFirst') else f'scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1'),'-an','-preset','veryfast','-pix_fmt','yuv420p',str(d/'plate.mp4'))
     engine.note('Compiling and rendering '+d.name)
     command(d,'render',engine)
     m=timeline.probe(d/'film.mp4')
@@ -88,6 +88,17 @@ def report(engine,folder,state,bank):
         for p in files+[page]+list(folder.glob('*.json')):
             if p.exists() and p.name!='session.json':z.write(p,p.relative_to(folder))
     tmp.replace(folder/'Salma-Results.zip')
+def match_size(meta,edge=1920):
+    from fractions import Fraction
+    w,h=meta['displayW'],meta['displayH']
+    try:sar=Fraction(str(meta.get('pixelRatio')).replace(':','/'))
+    except (ZeroDivisionError,ValueError):sar=1
+    if sar>0:
+        if abs(timeline.orientation(meta))==90:h*=sar
+        else:w*=sar
+    if min(w,h)<=0:raise ValueError('Invalid source dimensions')
+    return tuple(max(2,round(n*edge/(2*max(w,h)))*2) for n in (w,h))
+
 def run(engine,d):
     if d.get('resume6'):
         saved=session_dir(engine)
@@ -116,13 +127,17 @@ def run(engine,d):
     else:
         sec=int(d.get('seconds') or 8);source=d.get('path','').strip().strip('"')
         if sec not in range(2,31):raise ValueError('Select 2–30 seconds')
-        sizes={'wide':(1280,720),'tall':(720,1280),'square':(1080,1080),'full':(1920,1080),'reel':(1080,1920)}
+        sizes={'auto':(1280,720),'wide':(1280,720),'tall':(720,1280),'square':(1080,1080),'full':(1920,1080),'reel':(1080,1920)}
         w,h=sizes[d.get('shape','wide')]
         if source:
             p=Path(source).resolve()
-            if not p.is_file() or p.suffix.lower() not in ('.mp4','.mov','.mkv','.m4v','.avi','.webm') or timeline.probe(p)['seconds']+.01<sec:raise ValueError('Select a supported local clip at least as long as the project')
+            if not p.is_file() or p.suffix.lower() not in ('.mp4','.mov','.mkv','.m4v','.avi','.webm') :raise ValueError('Select a supported local clip at least as long as the project')
+            meta=timeline.probe(p)
+            if meta['seconds']+.01<sec:raise ValueError('The source is shorter than the project.')
+            if d.get('shape','auto')=='auto':w,h=match_size(meta)
+            elif match_size(meta,max(w,h))!=(w,h):raise ValueError('Source aspect differs. Choose Match footage to avoid black bars or cropping.')
             source=str(p)
-        settings=dict(model=selected,brief=d.get('brief','').strip()[:2500] or 'Choose every creative decision independently.',seconds=sec,width=w,height=h,source=source,alpha=bool(d.get('alpha')),stamp=Path(source).stat().st_mtime_ns if source else None)
+        settings=dict(sourceFirst=bool(source),research=not source or bool(d.get('research')),model=selected,brief=d.get('brief','').strip()[:2500] or 'Choose every creative decision independently.',seconds=sec,width=w,height=h,source=source,alpha=bool(d.get('alpha')),stamp=Path(source).stat().st_mtime_ns if source else None)
         folder=root/(datetime.datetime.now().strftime('%Y%m%d-%H%M%S-')+lab.sha(str(time.time_ns()).encode())[:6]);folder.mkdir()
         state=dict(settings=settings,films=[],round=0)
         lab.save(folder/'session.json',state)
@@ -139,7 +154,13 @@ def run(engine,d):
         settings['model']=model=selected
         lab.save(path,state)
         engine.note('Continuing with '+model)
-    if not bank:
+    direct=settings.get('sourceFirst',False)
+    solo=direct and not settings.get('research',True)
+    if solo:
+        bank=[]
+        if not (folder/'sources.json').exists():lab.save(folder/'sources.json',[])
+        engine.note('Designing from the source and brief')
+    elif not bank:
         if (folder/'sources.json').exists() or state.get('programs') or (folder/'create-request.json').exists():
             raise ValueError('Saved studio list missing or unreadable. Kept the existing project.')
         engine.meter.phase('Studio research',8)
@@ -158,7 +179,10 @@ def run(engine,d):
         old=lab.read(meta,{})
         if old and old.get('inputs')==inputs and out.is_file() and old.get('output')==stamp(out):
             return old['marks']
-        marks=montage(folder,refs,films,out)
+        if direct:
+            canvas=match_size(dict(displayW=settings['width'],displayH=settings['height'],rotation=0),720)
+            marks=montage(folder,refs,films,out,canvas)
+        else:marks=montage(folder,refs,films,out)
         lab.save(meta,dict(marks=marks,inputs=inputs,output=stamp(out)))
         return marks
     def ask(stage,prompt,clip):
@@ -177,17 +201,24 @@ def run(engine,d):
                 lab.save(folder/(stage+'-request.json'),dict(requested_model=model,prompt=prompt,input=clip.name))
         lab.save(dest,obj);return obj
     spec=FORMAT+f" Resolution {settings['width']} x {settings['height']} at 30fps for {sec} seconds. "+('There is source footage below your layers. Leave intentional transparency.' if source else 'No source layer.')
-    evidence=folder/'evidence.mp4'
+    if direct:
+        spec=FORMAT+f" Resolution {settings['width']} x {settings['height']} at 30fps for {sec} seconds. Your layers are composited over the footage."
+        spec+=(' SOURCE is the original moving image, full frame. The brief controls meaning. Your creative direction, style, technique, typography and movement are your own. Treat the clip as silent and do not guess spoken words. Keep key action and product details readable. Do not invent brands, facts, captions or slogans. Use only user-supplied copy for lettering. Preserve Arabic joining and word order using dir=rtl where appropriate. Decide where to hold the untouched image. Avoid decorative surrounds unless requested. Each idea should state what the viewer notices and when, in one short sentence. The three designs must differ in editorial purpose or choreography, beyond reskinning a shared layout.')
+    evidence=folder/('input.mp4' if solo else 'evidence.mp4')
     if not state.get('programs'):
         engine.meter.phase('Designing three films',24)
         films=[]
         if source:
             proxy=folder/'input.mp4'
-            if not proxy.is_file() or not (folder/'evidence.prepared.json').exists():
+            if not proxy.is_file() or not (folder/('create-request.json' if solo else 'evidence.prepared.json')).exists():
                 timeline.run('ffmpeg','-v','error','-y','-i',source,'-t',str(sec),'-an','-vf','scale=720:720:force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30','-pix_fmt','yuv420p',str(proxy))
             films=[('SOURCE',proxy)]
-        marks=prepared(evidence,bank,films)
+        marks=json.dumps([['SOURCE',0,sec]]) if solo else prepared(evidence,bank,films)
         prompt='Brief: '+settings['brief']+'. Study the sampled projects. Return JSON with research observations keyed by each R ID and a concepts array containing exactly three independently conceived original motion designs. Include your beat plan and reasons in idea. Choose subjects and visual direction yourself. State only what you observe. If you cannot fulfill it, return {"unsupported":"reason"}. R entries are sampled references. '+marks+' '+spec
+        if direct and not solo:
+            prompt=prompt.replace('Choose subjects and visual direction yourself.', 'Let the source determine the subject. Borrow only relevant techniques. Choose your own art direction.')
+        if solo:
+            prompt='Brief: '+settings['brief']+'. Watch SOURCE first. Identify the visible subject and a specific timed action in your own analysis before designing. Return JSON with a concepts array containing exactly three original treatments of this footage. '+spec
         obj=ask('create',prompt,evidence)
         if obj.get('unsupported'):raise ValueError(str(obj['unsupported']))
         programs=obj['concepts']
@@ -218,7 +249,7 @@ def run(engine,d):
             if stats['frames']!=sec*30 or stats['motion_frames']<sec*3:issues[i].append('Check motion coverage')
             if stats['possible_flashes']:issues[i].append('Check single-frame flash')
             for j,prev in enumerate(signatures):
-                if np.abs(sig.astype(float)-prev).mean()<3:
+                if np.abs(sig.astype(float)-prev).mean()<(0.1 if direct else 3):
                     for k in [i,j]:issues[k].append('Near-duplicate film')
             signatures.append(sig)
         lab.save(path,state)
@@ -226,19 +257,25 @@ def run(engine,d):
             engine.meter.phase('Review '+str(test+1)+' of 2',82+test*10)
             engine.note('Preparing Gemini review')
             clip=folder/f'review-{n}-{test}.mp4'
-            marks=prepared(clip,bank[::-1] if test else bank,[('C'+str(j+1),folder/state['films'][i]['dir']/'film.mp4') for j,i in enumerate(order)])
+            candidates=[('C'+str(j+1),folder/state['films'][i]['dir']/'film.mp4') for j,i in enumerate(order)]
+            if direct:
+                marks=prepared(clip,[],[('SOURCE',folder/state['films'][0]['dir']/'plate.mp4')]+candidates)
+            else:marks=prepared(clip,bank[::-1] if test else bank,candidates)
             prompt='Independently critique each C film against the strongest relevant sampled professional work. No creator notes or scores are provided. Do not infer exact easing from sparse R samples. Brief: '+settings['brief']+' Segment seconds: '+marks+'. Return JSON reviews keyed by C1,C2,C3. Each contains original boolean, correction string and axes object keyed by '+str(AXES)+'. Each axis requires result equal/better/lower/uncertain, ref ID e.g. R1, ref_s and film_s numeric seconds relative to those segments, and reason describing concrete visible evidence in both. Use at least two relevant references per candidate. Any lower or uncertain dimension fails. Check repetition across the films.'
+            if direct:
+                prompt=('Compare C1,C2,C3 against the clean SOURCE and each other. Judge whether each design helps the actual shot. Bold and subtle approaches are equally valid. Look for unnecessary framing, invented copy, obscured action, off-frame content and near-identical designs. Brief: '+settings['brief']+'. Segment times: '+marks+'. Return JSON reviews keyed by C1,C2,C3. Each has original boolean, subjectClear, copyGrounded, inBounds, distinctConcept (all booleans), correction string and axes keyed by '+str(AXES)+'. Each axis must have result equal/better/lower/uncertain relative to SOURCE, ref "SOURCE", numeric ref_s and film_s in seconds relative to each segment, and a distinct specific reason of at least 24 characters citing visible details. Include an actionable correction for every failure.')
             if test:prompt+=' Check for overlooked defects and unearned quality claims.'
             reviews=ask(f'critique-{n}-{test}',prompt,clip)['reviews']
             failed=[]
             for j,i in enumerate(order):
                 r=reviews.get('C'+str(j+1),{})
                 state['films'][i]['reviews'].append(r)
-                if not valid(r,bank,sec):issues[i].append(str(r.get('correction') or 'Insufficient review evidence'))
+                if not valid(r,bank,sec,source=direct):issues[i].append(str(r.get('correction') or 'Insufficient review evidence'))
                 if issues[i]:failed.append(i)
             for i,f in enumerate(state['films']):
                 f['reason']=' | '.join(issues[i])
-                if not issues[i] and len(f['reviews'])==2:f['status']='Two Gemini reviews agree • inspect playback'
+                if direct and issues[i]:f['status']='Needs review'
+                if not issues[i] and len(f['reviews'])==2:f['status']='Compare with original' if direct else 'Two Gemini reviews agree • inspect playback'
             lab.save(path,state);report(engine,folder,state,bank)
             if failed and n==0 and test==0:
                 projects={str(i+1):dict(source=lab.read(folder/state['films'][i]['dir']/'design.json',{}),review=state['films'][i]['reviews'],issues=issues[i]) for i in failed}
@@ -257,7 +294,8 @@ def public(e):
     folder=session_dir(e)
     s=lab.read(folder/'session.json',{})
     bank=lab.read(folder/'sources.json',None) or lab.read(folder/'research-progress.json',[])
-    return dict(films=[dict(dir=f['dir'],name=f['name'],idea=f['idea'],status=f.get('status','Draft'),reason=f.get('reason','')) for f in s.get('films',[])+s.get('edits',[])],done=s.get('done',False),studios=[r['studio'] for r in bank],review=(folder/'Review.html').exists(),brief=s.get('settings',{}).get('brief',''),model=s.get('settings',{}).get('model',''))
+    cfg=s.get("settings",{})
+    return dict(hasSource=bool(cfg.get("source")),canvas=[cfg.get("width"),cfg.get("height")],solo=cfg.get("research")==False,films=[dict(dir=f['dir'],name=f['name'],idea=f['idea'],status=f.get('status','Draft'),reason=f.get('reason','')) for f in s.get('films',[])+s.get('edits',[])],done=s.get('done',False),studios=[r['studio'] for r in bank],review=(folder/'Review.html').exists(),brief=s.get('settings',{}).get('brief',''),model=s.get('settings',{}).get('model',''))
 def version(e,n):
     if not re.fullmatch(r'F[123]-v[12]|Edit-[a-f0-9]{10}',n):raise ValueError('Invalid film')
     f=session_dir(e)/n

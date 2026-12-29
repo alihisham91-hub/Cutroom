@@ -6,8 +6,34 @@ import lab,timeline,freestyle,cloud
 ROOT=Path(__file__).resolve().parent
 PROJECTS=lab.read(ROOT/'projects.json',[])
 AXES=['composition','movement','hierarchy','detail','coherence']
+# Catalog tags are English. Translate only retrieval terms, never the creative brief.
+AR_TAGS={
+    'شرح توضيح توضيحي تفسير قانون قانوني قانونية محامي محاماة محكمة مقارنة فصل استقالة تعليم تعليمي':'editorial illustration storytelling',
+    'خط خطوط كتابة حروف عناوين عنوان نص نصوص تايبوغرافي تايبوجرافي كابشن كابتشن ترجمة':'typography title',
+    'متحرك متحركة تحريك حركة':'motion animation',
+    'مطبخ طاسة مقلاة حديد زهر طبخ طهي خامات معدن':'materials product',
+    'اعلان اعلاني اعلانات تجاري تسويق':'commercial',
+    'منتج منتجات':'product',
+    'هوية علامة شعار براند':'brand identity',
+    'عطر عطور تجميل':'fragrance beauty luxury',
+    'ازياء ملابس موضة':'fashion',
+    'رياضة رياضي كرة':'sports',
+    'سيارة سيارات':'automotive',
+    'موسيقى صوت':'audio',
+    'قصة سرد حكاية':'storytelling',
+    'شخصيات شخصية':'character',
+}
+def terms(brief):
+    t=re.sub(r'[ـً-ٰٟ]','',brief.lower()).translate(str.maketrans('إأآى','اااي'))
+    words=set(re.findall(r'[^\W_]+',t))
+    for token in list(words):
+        for prefix in ('وال','بال','لل','ال','و'):
+            if token.startswith(prefix):words.add(token[len(prefix):])
+    for group,tags in AR_TAGS.items():
+        if words.intersection(group.split()):words.update(tags.split())
+    return words
 def rank(brief):
-    keywords=set(re.findall('[a-z]{3,}',brief.lower()))
+    keywords=terms(brief)
     ranked=sorted(PROJECTS,key=lambda p:-len(keywords.intersection(re.findall('[a-z]{3,}',' '.join(p[:3]).lower()))))
     order=[];seen=set()
     while ranked:
@@ -140,26 +166,34 @@ def scan_all(folder,engine,brief,cache):
     if len(bank)<4:raise ValueError('Fewer than four usable studios. Generation blocked. No new model request.')
     lab.save(folder/'sources.json',bank)
     return bank
-def montage(folder,bank,films,out):
+def montage(folder,bank,films,out,canvas=None):
+    w,h=canvas or (720,720)
     args=[];filters=[];names='';positions=[];offset=0.
     for i,(label,p) in enumerate([(r['id'],folder/(r['key']+'.mp4')) for r in bank]+films):
         seconds=timeline.probe(p)['seconds'];positions.append([label,round(offset,2),round(offset+seconds,2)]);offset+=seconds
         args+=['-i',str(p)]
-        filters.append(f'[{i}:v]fps=30,scale=720:720:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=720:720:(ow-iw)/2:(oh-ih)/2,setsar=1,setpts=PTS-STARTPTS[v{i}]')
+        filters.append(f'[{i}:v]fps=30,scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,setpts=PTS-STARTPTS[v{i}]')
         names+=f'[v{i}]'
     timeline.run('ffmpeg','-v','error','-y',*args,'-filter_complex',';'.join(filters+[names+f'concat=n={len(positions)}:v=1:a=0,fps=30']),'-an','-pix_fmt','yuv420p','-preset','veryfast',str(out))
     return json.dumps(positions)
-def valid(review,bank,duration):
+def valid(review,bank,duration,source=False):
     if not isinstance(review,dict) or review.get('original') is not True:return False
     points=review.get('axes',{})
     if not isinstance(points,dict):return False
+    reasons=set()
     used=set();lengths={r['id']:r['seconds'] for r in bank}
+    if source:
+        lengths={'SOURCE':duration}
+        if not all(review.get(field) is True for field in ('subjectClear','copyGrounded','inBounds','distinctConcept')):return False
     for a in AXES:
         x=points.get(a,{})
         if not isinstance(x,dict) or x.get('result') not in ['equal','better']:return False
         key=x.get('ref')
         if not isinstance(key,str) or key not in lengths or not isinstance(x.get('reason'),str) or len(x['reason'].strip())<24:return False
+        reason=' '.join(x['reason'].casefold().split())
+        if source and (reason in reasons or re.search(r'\b(placeholder|lorem ipsum|todo)\b',reason)):return False
+        reasons.add(reason)
         for k,maxval in [('ref_s',lengths[key]),('film_s',duration)]:
             if type(x.get(k)) not in (int,float) or not 0<=x[k]<maxval:return False
         used.add(key)
-    return len(used)>=2
+    return used=={'SOURCE'} if source else len(used)>=2

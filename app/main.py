@@ -304,10 +304,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid():return self.send_error(403)
         if self.path=='/health':return self.reply(dict(pid=owner,front=os.getpid(),pipeAge=round(time.monotonic()-studio.received,2) if front_mode else 0,worker=studio.health(),version=updates7.installed()))
-        six=re.fullmatch('/'+token+r'/render6/(F[123]-v[12]|Edit-[0-9a-f]{10})/film\.mp4',self.path)
+        six=re.fullmatch('/'+token+r'/render6/(F[123]-v[12]|Edit-[0-9a-f]{10})/(film|plate)\.mp4',self.path)
         if six:
             import remotion6
-            try:path=remotion6.version(studio,six[1])/'film.mp4'
+            try:path=remotion6.version(studio,six[1])/(six[2]+'.mp4')
             except ValueError:return self.send_error(404)
             if not path.exists():return self.send_error(404)
         film=re.fullmatch('/'+token+r'/lab/([1-3]-(?:5|12)|[0-9a-f]{16})/(plate|film)\.mp4',self.path)

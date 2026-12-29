@@ -157,7 +157,7 @@ function fillModels(previous){
 }
 function labDraw(){
  const model=$('lsModel')?.value, tabs=['Remotion','Studio','Evidence','Research','Memory','Controls']
- put('lab','<div class="tray line"><span class=title>SALMA <span style="color:#85dbc4">/ 7.2.1</span></span>'+tabs.map(t=>'<button class="'+(t===labTab?'sel':'')+'" onclick="labTab=this.textContent;labDraw()">'+t+'</button>').join('')+'<span class=fill></span><small id=lsBudget></small><button class=upgrade7 onclick="openUpdates()">Updates</button><button onclick="$(\'lab\').close()">Back to edit ×</button></div><div id=lsBody class=body></div><div class="tray line foot"><select style="width:225px;margin:0" id=lsModel>'+labData.models.map(m=>'<option>'+esc(m)+'</option>').join('')+'</select><div class=fill style="min-width:240px"><div id=lsMsg role=status></div><div id=clock6></div><progress id=bar6 max=100 hidden aria-label="Current job progress"></progress></div><button id=lsStop onclick="task(\'stop\')">Stop job</button><button onclick="task(\'home\')">Studio files ↗</button></div>')
+ put('lab','<div class="tray line"><span class=title>SALMA <span style="color:#85dbc4">/ 7.2.2</span></span>'+tabs.map(t=>'<button class="'+(t===labTab?'sel':'')+'" onclick="labTab=this.textContent;labDraw()">'+t+'</button>').join('')+'<span class=fill></span><small id=lsBudget></small><button class=upgrade7 onclick="openUpdates()">Updates</button><button onclick="$(\'lab\').close()">Back to edit ×</button></div><div id=lsBody class=body></div><div class="tray line foot"><select style="width:225px;margin:0" id=lsModel>'+labData.models.map(m=>'<option>'+esc(m)+'</option>').join('')+'</select><div class=fill style="min-width:240px"><div id=lsMsg role=status></div><div id=clock6></div><progress id=bar6 max=100 hidden aria-label="Current job progress"></progress></div><button id=lsStop onclick="task(\'stop\')">Stop job</button><button onclick="task(\'home\')">Studio files ↗</button></div>')
  fillModels(model)
  labStatus()
  if(labTab==='Remotion'){sixDraw();return}
@@ -248,13 +248,17 @@ function sixDraw(){
  <div class=auth6 id=limit6 hidden><strong id=why6></strong><div id=wait6></div><p id=prior6 style="overflow-wrap:anywhere"></p><div class=line><button id=checkQuota6 onclick="task('recheckQuota')">Check quota now</button><button id=stopWait6 onclick="task('stop')">Cancel auto-resume</button></div></div>
  <label>Creative brief</label><textarea id=sixBrief rows=4 placeholder="Leave blank for Salma to choose every creative decision."></textarea>
  <label>Source footage · optional</label><input id=sixPath placeholder="Local file or blank canvas">
- <div class=strip><div style="flex:2">Composition<select id=sixShape><option value=wide>1280 × 720</option><option value=tall>720 × 1280</option><option value=square>1080 × 1080</option><option value=full>1920 × 1080</option><option value=reel>1080 × 1920</option></select></div><div style="flex:1">Seconds<input type=number id=sixSeconds min=2 max=30 value=8></div></div>
+ <div class=strip><div style="flex:2">Composition<select id=sixShape><option value=auto>Match footage · Auto</option><option value=wide>1280 × 720</option><option value=tall>720 × 1280</option><option value=square>1080 × 1080</option><option value=full>1920 × 1080</option><option value=reel>1080 × 1920</option></select></div><div style="flex:1">Seconds<input type=number id=sixSeconds min=2 max=30 value=8></div></div>
+ <label id=refChoice><input type=checkbox id=sixRefs> Include studio references with footage</label>
  <input type=checkbox id=sixAlpha> ProRes 4444 overlay
- <p>Salma studies professional work, writes three React projects and checks the renders in two viewing orders. Budget for 3–6 model calls. Paused sessions can resume.</p>
+ <p>Auto follows your footage at a 1920 px long edge. Without footage, Auto uses 1280 × 720 with studio research. Proxies are silent. Supply exact wording in the brief. Budget 3–6 Gemini calls.</p>
  <div class=line><button class=mint id=sixStart onclick="sixRun(false)">Create three films</button><button hidden id=queue7 onclick="sixRun(false,true)">Queue next project</button><button id=sixResume onclick="sixRun(true)">Resume</button></div>
  <div class=divider></div><button onclick="task('check6')">Check connections</button><div class=muted id=sixTools></div>
  </div><div class="area review6"><div class=eyebrow>02 / Review room</div><h1>Project screenings</h1><div id=sixBoard></div><div id=sixEdit></div></div>`)
- for(const id of ['sixBrief','sixPath','sixShape','sixSeconds']){const x=$(id);x.value=sessionStorage[id]||x.value;x.oninput=()=>sessionStorage[id]=x.value}
+ for(const id of ['sixBrief','sixPath','sixShape','sixSeconds']){const x=$(id);const storageKey=id==='sixShape'?'shape722':id;x.value=sessionStorage[storageKey]||x.value;x.oninput=()=>sessionStorage[storageKey]=x.value}
+ const refs=$('sixRefs')
+ refs.checked=sessionStorage.refs722==='yes'
+ refs.onchange=()=>sessionStorage.refs722=refs.checked?'yes':'no'
  sixBoard();labStatus()
 }
 function sixBoard(){
@@ -263,10 +267,11 @@ function sixBoard(){
  $('sixResume').hidden=!labData.latest6||d.done
  $('sixTools').textContent=['ffmpeg','ffprobe','agy'].map(x=>x+' '+(labData.tools[x]?'found':'missing')).join(' · ')
  const action=(label,op,f)=>'<button onclick="task(\''+op+'\',{version:\''+f.dir+'\'})">'+label+'</button>'
- put('sixBoard',`<div class="line"><small>${(d.studios||[]).length} studios sampled</small><span class=fill></span>${labData.latest6?'<button onclick="task(\'session6\')">Session files ↗</button>':''}${d.review?'<button onclick="task(\'review6\')">Review report ↗</button>':''}</div><p>${esc((d.studios||[]).join(' · '))}</p>`+
- (a.length?a.map(f=>`<div class=screen6><video controls muted playsinline loop src="/${key}/render6/${f.dir}/film.mp4"></video>
+ put('sixBoard',`<div class="line"><small>${d.canvas?.[0]?d.canvas.join(' × ')+' · ':''}${d.solo?'Source only':(d.studios||[]).length+' studios sampled'}</small><span class=fill></span>${labData.latest6?'<button onclick="task(\'session6\')">Session files ↗</button>':''}${d.review?'<button onclick="task(\'review6\')">Review report ↗</button>':''}</div><p>${esc((d.studios||[]).join(' · '))}</p>`+
+ (a.length?a.map(f=>`<div class=screen6><div class=frame722 style="width:min(100%,${d.canvas?.[1]?55*d.canvas[0]/d.canvas[1]:97.78}vh);aspect-ratio:${d.canvas?.[0]?d.canvas.join('/'):'16/9'}"><video controls muted playsinline loop src="/${key}/render6/${f.dir}/film.mp4"></video></div>
+ <div class=line>${d.hasSource?'<button onclick="compare722(this)">View original</button>':''}<button aria-pressed="false" onclick="guides722(this)">Show guides</button></div>
  <div class=eyebrow>${esc(f.dir)} &nbsp; / &nbsp; ${esc(f.status)}</div><h3>${esc(f.name)}</h3>
- <p>${esc(f.idea)} ${esc(f.reason)}</p><div class=line><button class=mint onclick="sixEditor('${f.dir}')">Edit components</button>${action('Remotion Studio','studio6',f)}${action('Files','files6',f)}${action('After Effects','ae6',f)}<button onclick="sixPremiere('${f.dir}')">Premiere</button></div></div>`).join(''):`<div class=waiting6><div class=eyebrow>Studio research</div><h1>27 projects / 9 studios</h1><p>BUCK · ManvsMachine · Giant Ant · Ordinary Folk · Studio Dumbar · DIA · Found · Builders Club · Tendril</p><div class=divider></div><p>At least four studios must provide usable footage. Your films will appear here after rendering. Existing demos remain in Studio.</p></div>`))
+ <p>${esc(f.idea)} ${esc(f.reason)}</p><div class=line><button class=mint onclick="sixEditor('${f.dir}')">Edit components</button>${action('Remotion Studio','studio6',f)}${action('Files','files6',f)}${action('After Effects','ae6',f)}<button onclick="sixPremiere('${f.dir}')">Premiere</button></div></div>`).join(''):d.solo?'<div class=waiting6>Using your source and creative brief. No studio clips.</div>':`<div class=waiting6><div class=eyebrow>Studio research</div><h1>27 projects / 9 studios</h1><p>BUCK · ManvsMachine · Giant Ant · Ordinary Folk · Studio Dumbar · DIA · Found · Builders Club · Tendril</p><div class=divider></div><p>At least four studios must provide usable footage. Your films will appear here after rendering. Existing demos remain in Studio.</p></div>`))
 }
 async function sixRun(resume6,enqueue=false){
  const id=$('lsModel').value
@@ -276,9 +281,9 @@ async function sixRun(resume6,enqueue=false){
  if(labData.busy&&!enqueue)return alert('A job is already running.')
  if(!enqueue&&!resume6&&labData.latest6&&!labData.r6.done&&!confirm('Starting a new project changes the Resume target. The previous files stay on disk. Continue?'))return
  if(labData.uncertain&&!enqueue&&!confirm('Gemini may already have processed a request. The response could not be verified. Allow a new request that may use quota again?'))return
- if(!confirm((enqueue?'Queue with '+label+' and run automatically after the current project?':resume6?'Resume with '+label+'? Saved model was '+labData.r6.model+'. Completed work will be kept.':'Create a new session with '+label+'? Older projects remain on disk.')+' Selected footage, public samples and renders go to Gemini. If Gemini quota runs out, Salma resumes automatically when it returns. The results ZIP includes your footage proxy if supplied.'))return
+ if(!confirm((enqueue?'Queue with '+label+' and run automatically after the current project?':resume6?'Resume with '+label+'? Saved model was '+labData.r6.model+'. Completed work will be kept.':'Create a new session with '+label+'? Older projects remain on disk.')+' Selected footage, any research samples and renders go to Gemini. If Gemini quota runs out, Salma resumes automatically when it returns. The results ZIP includes your footage proxy if supplied.'))return
  $('sixEdit').innerHTML=''
- await task(enqueue?'enqueue7':'run6',{resume6,confirmRetry:!enqueue&&!!labData.uncertain,brief:$('sixBrief').value,path:$('sixPath').value,shape:$('sixShape').value,seconds:+$('sixSeconds').value,alpha:$('sixAlpha').checked})
+ await task(enqueue?'enqueue7':'run6',{resume6,research:$('sixRefs').checked,confirmRetry:!enqueue&&!!labData.uncertain,brief:$('sixBrief').value,path:$('sixPath').value,shape:$('sixShape').value,seconds:+$('sixSeconds').value,alpha:$('sixAlpha').checked})
 }
 async function sixEditor(version){
  const d=await labCall('code6',{version})
@@ -296,4 +301,32 @@ if(typeof window!=='undefined'){
  window.addEventListener('online',refresh7)
  window.addEventListener('pageshow',refresh7)
  document.addEventListener('visibilitychange',refresh7)
+}
+
+function guides722(button){
+ const active=button.closest('.screen6').querySelector('.frame722').classList.toggle('guides722')
+ button.setAttribute('aria-pressed',String(active))
+ button.textContent=active?'Hide guides':'Show guides'
+}
+function compare722(button){
+ const video=button.closest('.screen6').querySelector('video')
+ const t=video.currentTime,playing=!video.paused,original=video.src.endsWith('/film.mp4')
+ const before=video.src
+ button.disabled=true
+ video.pause()
+ video.onerror=()=>{
+  video.onerror=video.onloadedmetadata=null
+  video.src=before
+  button.disabled=false
+  button.textContent='Preview unavailable · retry'
+ }
+ video.onloadedmetadata=()=>{
+  video.onerror=video.onloadedmetadata=null
+  video.currentTime=Math.min(t,video.duration)
+  video.muted=true
+  button.textContent=original?'View design':'View original'
+  button.disabled=false
+  if(playing)video.play().catch(()=>{})
+ }
+ video.src=before.replace(/(film|plate)\.mp4$/,original?'plate.mp4':'film.mp4')
 }

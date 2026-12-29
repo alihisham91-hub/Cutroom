@@ -57,7 +57,7 @@ def probe(p):
     if v.get('tags',{}).get('timecode') or meta['format'].get('tags',{}).get('timecode'):notes.append('Verify camera timecode')
     if a.get('channels',0)>2 or sum(x['codec_type']=='audio' for x in meta['streams'])>1:
         notes.append('Only first two channels of first stream')
-    return dict(name=p.name,path=str(p),fps=str(fps),w=v['width'],h=v['height'],frames=frames,rotation=rot,displayW=dw,displayH=dh,
+    return dict(name=p.name,path=str(p),fps=str(fps),w=v['width'],h=v['height'],frames=frames,rotation=rot,displayW=dw,displayH=dh,pixelRatio=v.get('sample_aspect_ratio','1:1'),
         seconds=float(frames/fps),ch=min(a.get('channels',0),2),hz=a.get('sample_rate','48000'),note=' · '.join(notes))
 
 def tag(parent,key,val=None,**attrs):
