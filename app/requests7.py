@@ -5,6 +5,27 @@ from resilience import save,event
 import cloud,timeline
 class Uncertain(ValueError):pass
 
+IDLE_LIMIT=15*60
+TOTAL_LIMIT=45*60
+def wait_for_reply(p,out,start,stop,progress):
+    last=start;size=0;notice=start
+    while p.poll() is None:
+        now=time.monotonic()
+        written=os.fstat(out.fileno()).st_size
+        if written>size:last=now;size=written
+        if stop and stop.is_set():reason='Stopped'
+        elif now-last>=IDLE_LIMIT:reason='No Gemini output for 15 minutes'
+        elif now-start>=TOTAL_LIMIT:reason='Gemini request exceeded 45 minutes'
+        else:
+            if progress and now-notice>=10:
+                progress(int(now-start),int(now-last),size)
+                notice=now
+            time.sleep(.2)
+            continue
+        p.kill();p.wait();return reason
+    return ''
+
+
 def terminal(path):
     if not path.is_file():return None
     last=None
@@ -38,7 +59,7 @@ def recover(home):
     event(home,'turn_saved',stage=info['stage'])
     return True
 
-def invoke(home,cache,model,prompt,video,stage,session=None):
+def invoke(home,cache,model,prompt,video,stage,session=None,progress=None):
     if not recover(home):raise Uncertain('Previous Gemini outcome unknown. Confirm before retrying.')
     if cache.exists():return json.loads(cache.read_text(encoding='utf8'))
     flag=home/'turn7.json';stream=home/'stream7.ndjson'
@@ -59,15 +80,11 @@ def invoke(home,cache,model,prompt,video,stage,session=None):
             except OSError:
                 flag.unlink(missing_ok=True);raise cloud.LaunchFailed('Could not start agy.')
             event(home,'turn_start',worker=p.pid,model=model,stage=stage)
-            while p.poll() is None:
-                if (stop and stop.is_set()) or time.monotonic()-start>240:
-                    reason='Stopped' if stop and stop.is_set() else 'Timeout'
-                    p.kill();p.wait();break
-                time.sleep(.2)
+            reason=wait_for_reply(p,out,start,stop,progress)
             out.flush();os.fsync(out.fileno());err.seek(0)
             detail=err.read(8192).decode(errors='replace')
         result=terminal(stream)
-        event(home,'turn_exit',code=p.returncode,elapsed=round(time.monotonic()-start,2),terminal=bool(result),stage=stage)
+        event(home,'turn_exit',code=p.returncode,elapsed=round(time.monotonic()-start,2),terminal=bool(result),stage=stage,reason=reason,output_bytes=stream.stat().st_size)
         if recover(home):return json.loads(cache.read_text(encoding='utf8'))
         if result and result.get('status')=='SUCCESS' and not result.get('error'):
             flag.unlink(missing_ok=True)

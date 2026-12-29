@@ -125,7 +125,11 @@ function labStatus(){
   $('clear7').hidden=!labData.queued
  }
  $('lsMsg').textContent=labData.status
- if(labData.uncertain)$('lsMsg').textContent='Gemini reply unverified · Resume requires confirmation'
+ if(labData.uncertain){
+  $('lsMsg').textContent=labData.status?.startsWith('Paused')?labData.status:'Gemini reply unverified · Confirm before retrying'
+  const n=labData.r6?.studios?.length||0
+  if(n)$('clock6').textContent=n+' studios saved · '+(labData.r6?.films?.length||0)+' films saved · Resume keeps this session'
+ }
  if(waiting)$('lsMsg').textContent=labData.waitReason+' · Auto-resume queued'
  $('lsStop').textContent=waiting?'Cancel auto-resume':'Stop job'
  $('lsStop').disabled=!labData.busy&&!waiting
@@ -153,7 +157,7 @@ function fillModels(previous){
 }
 function labDraw(){
  const model=$('lsModel')?.value, tabs=['Remotion','Studio','Evidence','Research','Memory','Controls']
- put('lab','<div class="tray line"><span class=title>SALMA <span style="color:#85dbc4">/ 7.2.0</span></span>'+tabs.map(t=>'<button class="'+(t===labTab?'sel':'')+'" onclick="labTab=this.textContent;labDraw()">'+t+'</button>').join('')+'<span class=fill></span><small id=lsBudget></small><button class=upgrade7 onclick="openUpdates()">Updates</button><button onclick="$(\'lab\').close()">Back to edit ×</button></div><div id=lsBody class=body></div><div class="tray line foot"><select style="width:225px;margin:0" id=lsModel>'+labData.models.map(m=>'<option>'+esc(m)+'</option>').join('')+'</select><div class=fill style="min-width:240px"><div id=lsMsg role=status></div><div id=clock6></div><progress id=bar6 max=100 hidden aria-label="Current job progress"></progress></div><button id=lsStop onclick="task(\'stop\')">Stop job</button><button onclick="task(\'home\')">Studio files ↗</button></div>')
+ put('lab','<div class="tray line"><span class=title>SALMA <span style="color:#85dbc4">/ 7.2.1</span></span>'+tabs.map(t=>'<button class="'+(t===labTab?'sel':'')+'" onclick="labTab=this.textContent;labDraw()">'+t+'</button>').join('')+'<span class=fill></span><small id=lsBudget></small><button class=upgrade7 onclick="openUpdates()">Updates</button><button onclick="$(\'lab\').close()">Back to edit ×</button></div><div id=lsBody class=body></div><div class="tray line foot"><select style="width:225px;margin:0" id=lsModel>'+labData.models.map(m=>'<option>'+esc(m)+'</option>').join('')+'</select><div class=fill style="min-width:240px"><div id=lsMsg role=status></div><div id=clock6></div><progress id=bar6 max=100 hidden aria-label="Current job progress"></progress></div><button id=lsStop onclick="task(\'stop\')">Stop job</button><button onclick="task(\'home\')">Studio files ↗</button></div>')
  fillModels(model)
  labStatus()
  if(labTab==='Remotion'){sixDraw();return}

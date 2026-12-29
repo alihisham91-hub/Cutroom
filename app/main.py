@@ -406,7 +406,7 @@ if __name__=='__main__':
                         link.sync()
                         if (front_mode and not channel.stopping and not state['busy'] and not studio.busy
                             and not studio.db.get('checking') and not studio.db.get('waiting')
-                            and not studio.db.get('uncertain') and not studio.db.get('queued')
+                            and not studio.db.get('queued')
                             and updates7.read('pending.json') and not link.current()):
                             try:ready_to_update()
                             except (ValueError,OSError):pass

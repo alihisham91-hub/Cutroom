@@ -36,8 +36,8 @@ class Worker(lab.Lab):
     def submit(self,op,d):
         with self.guard:
             if op=='freeze7':
-                if self.busy or self.checking or self.retry or self.jobs7['queue'] or self.db.get('pendingQuota') or self.uncertain:
-                    raise ValueError('Finish active, waiting or unconfirmed jobs before installing.')
+                if self.busy or self.checking or self.retry or self.jobs7['queue'] or self.db.get('pendingQuota'):
+                    raise ValueError('Finish active or waiting jobs before installing.')
                 self.frozen=True
                 return {}
             if self.frozen:raise ValueError('Restarting for an update')

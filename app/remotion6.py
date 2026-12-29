@@ -89,7 +89,14 @@ def report(engine,folder,state,bank):
             if p.exists() and p.name!='session.json':z.write(p,p.relative_to(folder))
     tmp.replace(folder/'Salma-Results.zip')
 def run(engine,d):
-    engine.meter.phase('Checking Gemini models',2)
+    if d.get('resume6'):
+        saved=session_dir(engine)
+        previous=lab.read(saved/'session.json',{})
+        if not previous.get('settings'):raise ValueError('Saved session is unreadable. Resume stopped to protect your work.')
+        count=len(lab.read(saved/'sources.json',[]) or [])
+        films=len(previous.get('films',[]))
+        engine.meter.phase(f'Resuming · {count} studios · {films} films saved',76 if films==3 else 24 if count else None)
+    else:engine.meter.phase('Checking Gemini models',2)
     engine.note('Refreshing Gemini models')
     engine.account(False)
     if not engine.live_models:raise ValueError(engine.auth)
@@ -132,12 +139,28 @@ def run(engine,d):
         settings['model']=model=selected
         lab.save(path,state)
         engine.note('Continuing with '+model)
-    engine.meter.phase('Studio research',8)
     if not bank:
+        if (folder/'sources.json').exists() or state.get('programs') or (folder/'create-request.json').exists():
+            raise ValueError('Saved studio list missing or unreadable. Kept the existing project.')
+        engine.meter.phase('Studio research',8)
         marker=engine.home/'research-active.json'
         lab.save(marker,dict(session=folder.name,model=d.get('model','auto')))
         try:bank=collect(folder,engine,settings['brief'])
         finally:marker.unlink(missing_ok=True)
+    else:engine.note(f'Reusing {len(bank)} studios from this session')
+    def prepared(out,refs,films):
+        # Reuse the exact input that was sent before a lost reply.
+        meta=out.with_suffix('.prepared.json')
+        def stamp(p):
+            stat=p.stat()
+            return [p.name,stat.st_size,stat.st_mtime_ns]
+        inputs=[stamp(folder/(ref['key']+'.mp4')) for ref in refs]+[stamp(p) for _,p in films]
+        old=lab.read(meta,{})
+        if old and old.get('inputs')==inputs and out.is_file() and old.get('output')==stamp(out):
+            return old['marks']
+        marks=montage(folder,refs,films,out)
+        lab.save(meta,dict(marks=marks,inputs=inputs,output=stamp(out)))
+        return marks
     def ask(stage,prompt,clip):
         nonlocal model
         engine.turn_stage=stage;engine.turn_session=folder.name
@@ -160,9 +183,10 @@ def run(engine,d):
         films=[]
         if source:
             proxy=folder/'input.mp4'
-            timeline.run('ffmpeg','-v','error','-y','-i',source,'-t',str(sec),'-an','-vf','scale=720:720:force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30','-pix_fmt','yuv420p',str(proxy))
+            if not proxy.is_file() or not (folder/'evidence.prepared.json').exists():
+                timeline.run('ffmpeg','-v','error','-y','-i',source,'-t',str(sec),'-an','-vf','scale=720:720:force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30','-pix_fmt','yuv420p',str(proxy))
             films=[('SOURCE',proxy)]
-        marks=montage(folder,bank,films,evidence)
+        marks=prepared(evidence,bank,films)
         prompt='Brief: '+settings['brief']+'. Study the sampled projects. Return JSON with research observations keyed by each R ID and a concepts array containing exactly three independently conceived original motion designs. Include your beat plan and reasons in idea. Choose subjects and visual direction yourself. State only what you observe. If you cannot fulfill it, return {"unsupported":"reason"}. R entries are sampled references. '+marks+' '+spec
         obj=ask('create',prompt,evidence)
         if obj.get('unsupported'):raise ValueError(str(obj['unsupported']))
@@ -202,7 +226,7 @@ def run(engine,d):
             engine.meter.phase('Review '+str(test+1)+' of 2',82+test*10)
             engine.note('Preparing Gemini review')
             clip=folder/f'review-{n}-{test}.mp4'
-            marks=montage(folder,bank[::-1] if test else bank,[('C'+str(j+1),folder/state['films'][i]['dir']/'film.mp4') for j,i in enumerate(order)],clip)
+            marks=prepared(clip,bank[::-1] if test else bank,[('C'+str(j+1),folder/state['films'][i]['dir']/'film.mp4') for j,i in enumerate(order)])
             prompt='Independently critique each C film against the strongest relevant sampled professional work. No creator notes or scores are provided. Do not infer exact easing from sparse R samples. Brief: '+settings['brief']+' Segment seconds: '+marks+'. Return JSON reviews keyed by C1,C2,C3. Each contains original boolean, correction string and axes object keyed by '+str(AXES)+'. Each axis requires result equal/better/lower/uncertain, ref ID e.g. R1, ref_s and film_s numeric seconds relative to those segments, and reason describing concrete visible evidence in both. Use at least two relevant references per candidate. Any lower or uncertain dimension fails. Check repetition across the films.'
             if test:prompt+=' Check for overlooked defects and unearned quality claims.'
             reviews=ask(f'critique-{n}-{test}',prompt,clip)['reviews']

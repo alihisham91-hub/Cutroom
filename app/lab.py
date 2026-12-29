@@ -238,7 +238,10 @@ class Lab:
         if self.stop.is_set():raise ValueError('Stopped')
         self.note(model+' • Gemini request')
         import requests7
-        try:obj=requests7.invoke(self.home,file,model,prompt,clip,getattr(self,'turn_stage','studio'),getattr(self,'turn_session',None))
+        def waiting(elapsed,quiet,size):
+            detail=f'last output {quiet}s ago' if size else 'waiting for first output'
+            self.status=f'{model} • Gemini request {elapsed//60}m {elapsed%60}s • {detail}'
+        try:obj=requests7.invoke(self.home,file,model,prompt,clip,getattr(self,'turn_stage','studio'),getattr(self,'turn_session',None),progress=waiting)
         except cloud.QuotaWait:
             try:self.refresh_quota()
             except (ValueError,OSError):self.quota={}
