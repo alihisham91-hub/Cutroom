@@ -1,7 +1,7 @@
 {
-  "version": "7.2.2",
+  "version": "7.3.0",
   "base": "studio7-win64-v1",
-  "notes": "Source-only direction with optional references, matched aspect ratios, Arabic catalog terms, clean-plate comparison and preview guides.",
+  "notes": "Upgrade bridge for Studio 8. After installation, fully quit and reopen Cutroom. Check for updates again to install 8.0.",
   "files": {
     "Salma.jsx": "f81e2e040debe4ce8ace6a5d1f3f7c4cafda83b9dc920102f51196abbdd2e7cd",
     "bridge/bridge.js": "198ec04d39822a5944f2ab3c35de229ae830cf5e3ce33f22eb9c9a20ee78b915",
@@ -14,10 +14,10 @@
     "freestyle.py": "69d9b7517971c514a47bc851ed9ef6d0ecd1531b637afb42f79a464c6889f357",
     "fx.py": "8d973b5b74dd5f386123b32f278382c8fb8e2815d535b9cf9f6bb710b4da21a0",
     "host7.py": "d262058e85632ba69b66e7b372310bab14cac2486502ac8369644c2b2bd492b3",
-    "index.html": "628cda57f980ddddf5291409d3a9bcd878bf3a8b6a4dae40bd96d4a01b42005b",
+    "index.html": "dd77c78ac0f7357cf1030545ef3a95857d3d07304700b8df5fad0e97e2fea54d",
     "keeper.py": "30c0082b8af0b1033214336716f7f1691e8129a80e56d872cf98846b9e2453f4",
     "lab.css": "d8b2ac7fb9e01a240ecee805358659e737c422566f6659d47f5b5c78d2f9beb1",
-    "lab.js": "3eaacc51f37f5756d2ad99447efc62862faff49a9004a655a20a086c6f5c7629",
+    "lab.js": "dd7386ae533abeb9f3fd62ad9fce0b837ac150a9cbe78b13cc0ab86dc5531261",
     "lab.py": "721c1196a1af9c4c61fbbac6cfac7d88ae30a512bafcbef83f4853bfabad2457",
     "layers.js": "4c8860ac97c6c85b173746663aba8e96b69f439861c354d226e476bdb31715bd",
     "link.py": "957db69944391b6ca38f9caccd0fe0ce613046e81c226525f3592e7a77d94bea",
@@ -48,10 +48,10 @@
     "ui.js": "807593d8c19a8d67ca7a259c87256b8a3026b2f3ba12aa1d183611c1e94c530d",
     "updater7.py": "51a6c278eac1b2d594ca89485989fe8e6e467bb6753fa593bc5e8236d3aeca87",
     "updates7.js": "d8952cc4ede4886259884e8663f0606d29113e94fd92b3e9917d4e76f186a7ff",
-    "updates7.py": "7acbe66ea2d8f715437e694ce23cfe3d549b423953d0cd927364debc1843b972",
+    "updates7.py": "7c437490b66ef7d49780ef7eacac4366b3f04c433f92376ed0b6b9e3dfed4dd8",
     "validation/integration.py": "626fcb31f81f1c37a71ac755e2598ea0e012bc6d0888b7c6e23370b0df8333be",
     "validation/remotion_test.py": "1dcd7d0c9a7bec63c0d801439ac0ac7bc361f30dc5b38924cb746e65d006af09",
-    "version.txt": "b9e2168d6923b52f481fb5b10042c3f78eab6039795feaf46d043b1d6f1b3927",
+    "version.txt": "9e79064c749a37b2c33696623f132b91c29b5e941413dbfb13fa7851e2a53143",
     "worker.js": "6f39244a7c47fc37a2a02c76bae2e9e671a7ba2810abbb1f9f6310565a7e154f"
   }
 }
