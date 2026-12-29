@@ -171,4 +171,4 @@ class Channel:
         except Exception as exc:
             if op=='install':(STORE/'pending.json').unlink(missing_ok=True)
             with self.mutex:
-                self.phase='error';self.message=str(exc)[:240]
+                self.phase='error';self.message=('GitHub check failed · ' if op=='check' else 'Update failed · ')+str(exc)[:240]

@@ -368,6 +368,9 @@ class Handler(BaseHTTPRequestHandler):
                 global lastUI
                 lastUI=time.time()
                 result=studio.submit(d['action'],{})
+            elif op=='updates7' and d.get('action') in ('status','check'):
+                # Channel has its own mutex. Checking must not wait on Premiere.
+                result=command(op,d)
             else:
                 with lock:result=command(op,d)
             self.reply(result)

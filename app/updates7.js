@@ -1,7 +1,8 @@
+let failedChecks=0,installPending=false,loadedVersion
 let updateInfo,updatePoll,updateBusy=false,rebooting=false
 function openUpdates(){
  if(!$('upgradeBox').open)$('upgradeBox').showModal()
- runUpdate('status')
+ runUpdate(updateInfo?'status':'check')
 }
 function newer(a,b){
  if(!a)return false
@@ -16,13 +17,24 @@ function installRelease(){
 async function runUpdate(action){
  if(updateBusy)return
  updateBusy=true
+ if(action==='install')installPending=true
  clearTimeout(updatePoll)
- const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),6000)
+ const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),10000)
  try{
-  const res=await fetch('/updates7',{method:'POST',body:JSON.stringify({key,action,revision:updateInfo?.revision}),signal:ctrl.signal})
-  const u=await res.json()
+  const body=JSON.stringify({key,action,revision:updateInfo?.revision})
+  let res,raw
+  try{
+   res=await fetch('/updates7',{method:'POST',body,signal:ctrl.signal,cache:'no-store'})
+   raw=await res.text()
+  }catch(cause){throw Object.assign(Error('Local connection lost'),{offline:true,cause})}
+  if(res.status===403)throw Error('Session changed. Open Cutroom again using Start Cutroom.cmd.')
+  if(res.status>=500)throw Object.assign(Error('Local service unavailable'),{offline:true})
+  const u=JSON.parse(raw)
+  failedChecks=0
+  loadedVersion??=u.current
   if(u.error)throw Error(u.error)
-  if(rebooting&&u.phase!=='restarting'){location.reload();return}
+  if((rebooting&&u.phase!=='restarting')||u.current!==loadedVersion){location.reload();return}
+  if(!['downloading','restarting'].includes(u.phase))installPending=false
   updateInfo=u
   const available=newer(u.latest,u.current)
   const busy=['checking','downloading','restarting'].includes(u.phase)
@@ -36,9 +48,14 @@ async function runUpdate(action){
   if(u.phase==='restarting')rebooting=true
   if(busy)updatePoll=setTimeout(()=>runUpdate('status'),450)
  }catch(e){
-  $('uinfo').textContent=rebooting?'Waiting for Cutroom to restart…':e.message
-  if(rebooting||updateInfo?.phase==='downloading')updatePoll=setTimeout(()=>runUpdate('status'),900)
-  else $('ucheck').disabled=false
+  $('uinstall').hidden=true
+  $('ucheck').disabled=false
+  if(!e.offline){$('uinfo').textContent=e.message;return}
+  failedChecks++
+  $('uinfo').textContent=(rebooting?'Waiting for Cutroom to restart…':'Local Cutroom service unavailable. Retrying…')+
+    (failedChecks>=4?' If the launcher is closed, run Start Cutroom.cmd.':'')
+  const next=installPending||rebooting||action!=='check'?'status':'check'
+  updatePoll=setTimeout(()=>runUpdate(next),Math.min(5000,800*failedChecks))
  }finally{clearTimeout(timeout);updateBusy=false}
 }
 setTimeout(()=>runUpdate('check'),2500)

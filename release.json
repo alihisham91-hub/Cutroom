@@ -1,7 +1,7 @@
 {
-  "version": "7.1.1",
+  "version": "7.1.2",
   "base": "studio7-win64-v1",
-  "notes": "Automatic reconnect with a separate local server. Salma continues through server recovery. Progress stays visible and display errors are reported separately.",
+  "notes": "Update checks now reconnect automatically and run independently of Premiere. Includes the isolated Salma worker and live progress recovery from 7.1.1.",
   "files": {
     "Salma.jsx": "f81e2e040debe4ce8ace6a5d1f3f7c4cafda83b9dc920102f51196abbdd2e7cd",
     "bridge/bridge.js": "198ec04d39822a5944f2ab3c35de229ae830cf5e3ce33f22eb9c9a20ee78b915",
@@ -14,14 +14,14 @@
     "freestyle.py": "69d9b7517971c514a47bc851ed9ef6d0ecd1531b637afb42f79a464c6889f357",
     "fx.py": "8d973b5b74dd5f386123b32f278382c8fb8e2815d535b9cf9f6bb710b4da21a0",
     "host7.py": "0594823435ca846ed9cdfe48e3ebf27daabeb08bf76fd4cc4cf0974e1f3ea314",
-    "index.html": "e345b1640dcd26b10b0d1ef8e033b0b0b29a465c4ca2dc15ae06a3b09394a3b0",
+    "index.html": "11d17fc209d532f75872b83b9f80166de180086bb3ea2e605d62c49c6b38682a",
     "keeper.py": "b43a91b548d26c9150dbd909033bfdb97998f3617775dcf7dd5cb3746d34fdc4",
     "lab.css": "41aa5ad88223cfea95f51744690732884ef2f5e0802e81db9a3213761eb6a5a5",
-    "lab.js": "1ca40e56afb5538273443e37f43f0fb7245b1f419d489eee25f0a30e715ef716",
+    "lab.js": "1706f7aa7014b2f396bcc73bbcf11acd1611fbfe0d6f72cfd06d8068519ebd34",
     "lab.py": "683d2dfa3a3fad80d9ef05a5932a960f4a601d7efa97039519d868c62909d46f",
     "layers.js": "4c8860ac97c6c85b173746663aba8e96b69f439861c354d226e476bdb31715bd",
     "link.py": "957db69944391b6ca38f9caccd0fe0ce613046e81c226525f3592e7a77d94bea",
-    "main.py": "c2bdc80ec6daa237cd53f618e41a72b3814e3d8b10a9d26022654f71bde07cb7",
+    "main.py": "b735598d927e36810e18258210c5a921420e2f7c8495e4fb289f0483ce227fc9",
     "media_intelligence.py": "3e7605547127d494bd3f016f42c52580b2c841eab0052105c82edda2153bc2ff",
     "meter.py": "3b5e3c15c6bee72e77a35ab736afb9a7df614848d1226e5fd221b4dbed690599",
     "motion.py": "31862ecdfc82488f0e98aef884444aa6b16d0450b3da489b70307c0b7a5cbfb3",
@@ -46,11 +46,11 @@
     "style.css": "b023c9c2dc254909f27b002a063bc96c50b1b85daf33650795735958f66a19ac",
     "timeline.py": "9f000f8071fe5a4f8af49ae203c657d6f684bcfb0ee8eabb412399fd8eb762c1",
     "ui.js": "807593d8c19a8d67ca7a259c87256b8a3026b2f3ba12aa1d183611c1e94c530d",
-    "updates7.js": "507ecf9d572ad0014121e85f56aa5b3f4c967e81180e947c89e7cfdfce74b77b",
-    "updates7.py": "353d01d23b2f7f8c144bf5f6ff848d130059456195b719a8557ee74b73263f0b",
+    "updates7.js": "c05155c5b6d65efaef975e1d8743a20d55fef2e936cd9e2f23ab9d77f6771f79",
+    "updates7.py": "7acbe66ea2d8f715437e694ce23cfe3d549b423953d0cd927364debc1843b972",
     "validation/integration.py": "626fcb31f81f1c37a71ac755e2598ea0e012bc6d0888b7c6e23370b0df8333be",
     "validation/remotion_test.py": "1dcd7d0c9a7bec63c0d801439ac0ac7bc361f30dc5b38924cb746e65d006af09",
-    "version.txt": "511a8bbd0ef0e332c8286ff60c232bfc1c804c0ba11eee76606cdfdc1722de92",
+    "version.txt": "8e22256384ba8efd77f49755cc30210041c19e48c83e2b6fcb3edf0383f19dfa",
     "worker.js": "6f39244a7c47fc37a2a02c76bae2e9e671a7ba2810abbb1f9f6310565a7e154f"
   }
 }
