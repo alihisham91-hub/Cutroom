@@ -202,12 +202,8 @@ def command(op,d):
     global lastUI
     lastUI=time.time()
     if op=='updates7':
-        action=d.get('action')
-        if action=='status':return channel.view()
-        if action not in ('check','install'):raise ValueError('Invalid action')
-        if action=='install' and (not managed or state['busy'] or studio.busy or studio.db.get('waiting') or studio.db.get('queued')):
-            raise ValueError('Start with Start Cutroom.cmd and finish active or waiting jobs first.')
-        return channel.launch(action,d.get('revision'),ready_to_update)
+        # The previous UI polls this read-only route once after installing 7.2.
+        return channel.view()
     if channel.stopping:raise ValueError('Restarting after update')
     if op=='salma':
         d['bridge']=link
@@ -368,9 +364,6 @@ class Handler(BaseHTTPRequestHandler):
                 global lastUI
                 lastUI=time.time()
                 result=studio.submit(d['action'],{})
-            elif op=='updates7' and d.get('action') in ('status','check'):
-                # Channel has its own mutex. Checking must not wait on Premiere.
-                result=command(op,d)
             else:
                 with lock:result=command(op,d)
             self.reply(result)
@@ -411,6 +404,12 @@ if __name__=='__main__':
                     with lock:
                         studio.allow=not state['busy']
                         link.sync()
+                        if (front_mode and not channel.stopping and not state['busy'] and not studio.busy
+                            and not studio.db.get('checking') and not studio.db.get('waiting')
+                            and not studio.db.get('uncertain') and not studio.db.get('queued')
+                            and updates7.read('pending.json') and not link.current()):
+                            try:ready_to_update()
+                            except (ValueError,OSError):pass
                 except Exception as e:state['status']='Bridge • '+str(e)
                 time.sleep(1.5)
         threading.Thread(target=monitor,daemon=True).start()

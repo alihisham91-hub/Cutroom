@@ -20,9 +20,9 @@ def host_responding(beat):
     try:return time.time()-beat.stat().st_mtime<8
     except OSError:return False
 
-def supervise(entry,port=47844,interval=2,grace=20,delay=2):
+def supervise(entry,port=47844,interval=2,grace=20,delay=2,trial=False):
     key=secrets.token_hex(24)
-    trial=False;refresh=False
+    refresh=False
     failures=[]
     HOME.mkdir(exist_ok=True,parents=True)
     while True:

@@ -82,6 +82,12 @@ def healthy(p,port):
     finally:c.close()
 
 def run(home,key,mode,entry=ROOT/'main.py',port=47844,service=None,interval=1,grace=10,startup=30):
+    import updater7,updates7
+    done=threading.Event()
+    try:updater7.launcher()
+    except OSError:pass
+    helper=threading.Thread(target=updater7.follow,args=(key,done),daemon=True)
+    helper.start()
     s=service or Service(home)
     p=None;failures=0
     try:
@@ -100,12 +106,20 @@ def run(home,key,mode,entry=ROOT/'main.py',port=47844,service=None,interval=1,gr
                 if not online or time.monotonic()-last>2:
                     try:(home/('host-'+str(os.getpid())+'.alive')).touch()
                     except OSError:pass
-            if p.returncode in (0,71):return p.returncode
+            if p.returncode==71:return 71
+            # With no HTTP process left there can be no new editor command.
+            # Check the actual worker, including the durable queue, before leaving.
+            if updates7.read('pending.json') and s.ready.is_set() and not (home/'PremiereLink'/'job.json').exists():
+                try:s.submit('freeze7',{})
+                except (ValueError,OSError):pass
+                else:return 71
+            if p.returncode==0:return 0
             event(s.home,'front_restart',front=p.pid,code=p.returncode)
             mode='--restore';failures+=1
             time.sleep(min(.3*failures,4))
     finally:
         if p and p.poll() is None:p.kill();p.wait()
+        done.set();helper.join(4)
         s.shutdown()
         try:(home/('host-'+str(os.getpid())+'.alive')).unlink(missing_ok=True)
         except OSError:pass

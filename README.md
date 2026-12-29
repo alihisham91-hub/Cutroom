@@ -4,7 +4,9 @@ This branch distributes application updates for an existing Studio 7 installatio
 
 ## Install an update
 
-In Salma or the main editor, choose **Updates** and then **Install & restart**. Finish active and queued jobs first. Keep the launcher open during restart. Studio 7.0 needs the one-time updater package. The source archive alone cannot start the application. The Windows runtime, installed dependencies, example media, local design assets, account data and project state are outside this channel.
+In Salma or the main editor, choose **Updates** and then **Install & restart**. Save your edits first. Starting in 7.2 the updater runs separately on loopback port 47845. The open window can check and download while the editor server is offline. Installation waits for Salma, queued jobs and Premiere handoffs to clear. Keep the launcher open during restart. Studio 7.0 needs the one-time updater package. The source archive alone cannot start the application. The Windows runtime, installed dependencies, example media, local design assets, account data and project state are outside this channel.
+
+If the app cannot open, close Cutroom and run **Update Cutroom.cmd** in the installation folder. The 7.2 launcher creates that file on first run. This route requires the bundled Python runtime and internet access. It uses the same installation lock, version checks and startup rollback.
 
 The updater resolves the studio-7 branch to a commit and loads the release manifest and archive from that exact revision. It checks paths and SHA-256 digests, backs up changed files, and restores them if startup fails. This trusts maintainers with write access to this branch. Checksums detect mismatches and do not independently authenticate maintainers.
 
