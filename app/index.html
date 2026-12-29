@@ -1,0 +1,19 @@
+<!doctype html><meta charset=utf-8><title>Cutroom Studio 7.1 • Remotion</title><link rel=stylesheet href=style.css>
+<header><strong><em>❯❯</em> CUTROOM</strong><small id=model></small><span class=fill></span><button class="upgrade7" onclick="openUpdates()">Updates</button><button class="primary" onclick="showSalma()">Salma Studio</button><button onclick="studio(0)">Motion Studio</button><button onclick="setup()">⚙ &nbsp; Project settings</button><button onclick="bridge()">Premiere ↗</button><img id=portrait></header>
+<nav><div><button id=project onclick="setup()">Open project</button><div id=meta></div></div><div class=steps><b>● &nbsp;1. Guided Edit<sub>Integrated workflow</sub></b>⟶<b>● &nbsp;2. Team Room<sub>In collaboration</sub></b>⟶<b>● &nbsp;3. Reel Board<sub>Output ready</sub></b></div></nav>
+<main><section><h2>Guided edit <span class=fill></span><small id=live></small></h2><article><aside id=summary></aside><label>CREW IN ORDER</label><div id=agents></div></article><footer id=progress></footer></section>
+<section><h2>Team room<span class=fill></span><div id=stack></div><span>8 agents</span></h2><div id=tabs></div><article id=thread></article><form id=notes><input id=brief placeholder="Add a note and rerun the team…"><button>↑</button></form></section>
+<section><h2>Reel board<span class=fill></span><div id=modes></div></h2><article><div class=row id=count></div><div id=cards></div><div id=handoff></div></article></section></main>
+<footer id=bar><div id=status></div><button id=stop onclick="api('stop')">Stop</button><button class=primary id=approve></button><button onclick="action('send')">⚭ &nbsp; Handoff to Premiere Pro</button><button onclick="api('folder')">⇩ &nbsp; Export XML</button></footer>
+<dialog id=modal><button style="float:right" onclick="modal.close()">×</button><div id=body></div></dialog>
+<link rel="stylesheet" href="player.css"><dialog id="studioBox"></dialog><script src=crew.js></script><script src=player.js></script><script src=ui.js></script>
+
+<link rel=stylesheet href=lab.css><dialog id=lab></dialog><script src=lab.js></script>
+<dialog id="upgradeBox">
+ <div class="uhead"><small>CUTROOM STUDIO</small><button onclick="this.closest('dialog').close()">Close ×</button></div>
+ <h2 id="uversion">Software updates</h2>
+ <p id="uinfo" role="status"></p><p id="unotes"></p>
+ <div class="uhead"><button id="ucheck" onclick="runUpdate('check')">Check for updates</button><button class="primary" id="uinstall" hidden onclick="installRelease()">Install &amp; restart</button></div>
+ <p class="urepo">GitHub · alihisham91-hub/Cutroom · studio-7</p>
+</dialog>
+<script src="updates7.js"></script>
