@@ -208,7 +208,7 @@ def command(op,d):
     if op=='salma':
         d['bridge']=link
         action=d.pop('action')
-        if action in ('run6','enqueue7','edit6','canvas','resume','assess','remix','direct','quick','example','analyze','custom','review') and state.get('busy'):raise ValueError('Finish Guided Edit first')
+        if action in ('direct8','run6','enqueue7','edit6','canvas','resume','assess','remix','direct','quick','example','analyze','custom','review') and state.get('busy'):raise ValueError('Finish Guided Edit first')
         if action=='home':os.startfile(studio.home);return {}
         if action=='score':return lab.read(studio.location(d['id'])/'score.json',{})
         return studio.submit(action,d)
@@ -321,7 +321,11 @@ class Handler(BaseHTTPRequestHandler):
             if index>=len(state['reels']):return self.send_error(404)
             path=motion.location(state,index)/(match[2]+'.mp4')
             if not path.is_file():return self.send_error(404)
-        if match or film or six:
+        eight=re.fullmatch('/'+token+r'/director8/([0-9a-f]{16})/plate.mp4',self.path)
+        if eight:
+            path=studio.home/'Director8'/eight[1]/'plate.mp4'
+            if not path.is_file():return self.send_error(404)
+        if match or film or six or eight:
             size=path.stat().st_size
             start,end=0,size-1
             rng=self.headers.get('Range')
@@ -347,7 +351,7 @@ class Handler(BaseHTTPRequestHandler):
                         self.wfile.write(chunk);left-=len(chunk)
             except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):pass
             return
-        if self.path in ['/','/updates7.js','/lab.js','/lab.css','/crew.js','/ui.js','/player.js','/player.css','/style.css']:
+        if self.path in ['/','/updates7.js','/director8.js','/director8.css','/lab.js','/lab.css','/crew.js','/ui.js','/player.js','/player.css','/style.css']:
             return self.reply((ROOT/(self.path[1:] or 'index.html')).read_bytes(),'text/html; charset=utf-8' if self.path=='/' else 'text/css' if self.path.endswith('css') else 'text/javascript; charset=utf-8')
         if re.fullmatch('/'+token+r'/\d+\.jpg',self.path):
             p=Path(state['out'])/self.path.split('/')[-1]
@@ -360,7 +364,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self.valid() or not 0<size<4000000:return self.send_error(403)
             d=json.loads(self.rfile.read(size));op=self.path[1:]
             if not secrets.compare_digest(d.pop('key',''),token):return self.send_error(403)
-            if op=='salma' and d.get('action') in ('state','pulse7'):
+            if op=='director8':
+                import director8
+                result=director8.action(studio.home,d)
+            elif op=='salma' and d.get('action') in ('state','pulse7'):
                 global lastUI
                 lastUI=time.time()
                 result=studio.submit(d['action'],{})

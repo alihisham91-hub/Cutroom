@@ -4,13 +4,13 @@ from pathlib import Path
 from resilience import save
 ROOT=Path(__file__).resolve().parent
 REPO='alihisham91-hub/Cutroom'
-BRANCH='studio-7'
+BRANCH='studio-8'
 BASE='studio7-win64-v1'
 STORE=ROOT/'.cutroom-update'
 LIMIT=8*1024*1024
 
 def version(s):
-    if not isinstance(s,str) or not re.fullmatch(r'7\.\d{1,5}\.\d{1,5}',s):raise ValueError('Incompatible version')
+    if not isinstance(s,str) or not re.fullmatch(r'[78]\.\d{1,5}\.\d{1,5}',s):raise ValueError('Incompatible version')
     return tuple(map(int,s.split('.')))
 
 def installed():

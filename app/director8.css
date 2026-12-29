@@ -1,0 +1,15 @@
+#lab .body:has(#d8){grid-template-columns:minmax(245px,26%) minmax(330px,1fr) minmax(260px,26%)}
+#lab #d8,#lab #ins8{padding:18px}
+#lab #d8 h1{font-size:25px}
+#lab .stage8{background:#080a0b;display:flex;flex-direction:column;gap:10px;padding:15px;align-items:center;min-height:360px;min-width:0;overflow:auto}
+#lab .viewer8{position:relative;flex:1;width:100%;min-height:240px}
+#lab .viewer8 video,#lab .viewer8 canvas{position:absolute;inset:0;margin:auto;width:100%;height:100%;min-height:0;object-fit:contain}
+#lab .viewer8 canvas{touch-action:none}
+#lab #seek8{padding:0;margin:0;accent-color:#8ce7cf}
+#lab .duo8{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+#lab #ins8 label,#lab #d8 label{display:block;color:#b2bebc;font-size:12px}
+#lab #qa8{white-space:pre-wrap;color:#ffcd91;font-size:12px;max-height:125px;overflow:auto}
+#lab #msg8{color:#89e5cc;white-space:pre-wrap;overflow-wrap:anywhere}
+#lab #ins8 input[type=color]{height:34px;padding:3px}
+#lab #ins8 button,#lab #d8 button{margin:2px 1px}
+#lab #d8 details p{white-space:pre-wrap}

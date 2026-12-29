@@ -1,4 +1,4 @@
-let labData,labTab='Remotion',labId='1-5',labBefore=false,labTimer
+let labData,labTab='Director',labId='1-5',labBefore=false,labTimer
 const studies=['Phase shift','In motion','Botanical'].map((name,i)=>({id:(i+1)+'-5',name,duration:5,idea:['Parametric knot • spatial lettering','Sliced typography • radial sculpture','Animated illustration • live action'][i]}))
 let statusPending=false,lastContact=Date.now(),startupRetry,misses7=0,needsState7=false
 async function labCall(action,fields={}){
@@ -67,7 +67,7 @@ async function labPoll(){
  if(JSON.stringify(prev.models)!==JSON.stringify(labData.models))fillModels($('lsModel').value)
  if(labTab==='Remotion'&&JSON.stringify(prev.r6)!==JSON.stringify(labData.r6))sixBoard()
  if(labTab==='Studio'&&prev.jobs.length!==labData.jobs.length){labId=labData.jobs[0].id;labList();labPlay()}
- if(prev.busy&&!labData.busy){if(labTab==='Remotion')sixBoard();else if(labTab==='Studio'&&prev.research.length!==labData.research.length)labDraw();else if(labTab==='Studio')labList();else labDraw()}
+ if((prev.busy||prev.waiting)&&!labData.busy&&!labData.waiting){if(labTab==='Director')director.refresh();else if(labTab==='Remotion')sixBoard();else if(labTab==='Studio'&&prev.research.length!==labData.research.length)labDraw();else if(labTab==='Studio')labList();else labDraw()}
  }catch(e){
   console.error('Cutroom display',e)
   labData=prev;needsState7=true
@@ -156,10 +156,11 @@ function fillModels(previous){
  select.onchange=()=>select.title=select.value
 }
 function labDraw(){
- const model=$('lsModel')?.value, tabs=['Remotion','Studio','Evidence','Research','Memory','Controls']
- put('lab','<div class="tray line"><span class=title>SALMA <span style="color:#85dbc4">/ 7.2.2</span></span>'+tabs.map(t=>'<button class="'+(t===labTab?'sel':'')+'" onclick="labTab=this.textContent;labDraw()">'+t+'</button>').join('')+'<span class=fill></span><small id=lsBudget></small><button class=upgrade7 onclick="openUpdates()">Updates</button><button onclick="$(\'lab\').close()">Back to edit ×</button></div><div id=lsBody class=body></div><div class="tray line foot"><select style="width:225px;margin:0" id=lsModel>'+labData.models.map(m=>'<option>'+esc(m)+'</option>').join('')+'</select><div class=fill style="min-width:240px"><div id=lsMsg role=status></div><div id=clock6></div><progress id=bar6 max=100 hidden aria-label="Current job progress"></progress></div><button id=lsStop onclick="task(\'stop\')">Stop job</button><button onclick="task(\'home\')">Studio files ↗</button></div>')
+ const model=$('lsModel')?.value, tabs=['Director','Remotion','Studio','Evidence','Research','Memory','Controls']
+ put('lab','<div class="tray line"><span class=title>SALMA <span style="color:#85dbc4">/ 8.0.0</span></span>'+tabs.map(t=>'<button class="'+(t===labTab?'sel':'')+'" onclick="labTab=this.textContent;labDraw()">'+t+'</button>').join('')+'<span class=fill></span><small id=lsBudget></small><button class=upgrade7 onclick="openUpdates()">Updates</button><button onclick="$(\'lab\').close()">Back to edit ×</button></div><div id=lsBody class=body></div><div class="tray line foot"><select style="width:225px;margin:0" id=lsModel>'+labData.models.map(m=>'<option>'+esc(m)+'</option>').join('')+'</select><div class=fill style="min-width:240px"><div id=lsMsg role=status></div><div id=clock6></div><progress id=bar6 max=100 hidden aria-label="Current job progress"></progress></div><button id=lsStop onclick="task(\'stop\')">Stop job</button><button onclick="task(\'home\')">Studio files ↗</button></div>')
  fillModels(model)
  labStatus()
+ if(labTab==='Director'){director.draw();return}
  if(labTab==='Remotion'){sixDraw();return}
  if(labTab==='Studio'){
  put('lsBody',`

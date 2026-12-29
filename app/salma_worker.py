@@ -50,23 +50,23 @@ class Worker(lab.Lab):
                 self.jobs7['queue']=[];self.commit();return {}
             if op=='stop':
                 self.retry=None;self.jobs7.update(paused=True,current=None);self.commit()
-            if op in ('run6','resume','canvas','assess','remix','direct','review','reference','custom','example') and self.uncertain:
+            if op in ('direct8','run6','resume','canvas','assess','remix','direct','review','reference','custom','example') and self.uncertain:
                 if self.busy:raise ValueError('Wait for the current job.')
                 if not d.pop('confirmRetry',False):raise ValueError('Confirm a possible duplicate Gemini request before continuing.')
                 if not requests7.recover(self.home):
                     (self.home/'turn7.json').replace(self.home/'unconfirmed7.json')
                 self.uncertain=False
-            if op=='run6':
+            if op in ('direct8','run6'):
                 if self.busy or self.checking or self.db.get('pendingQuota'):raise ValueError('Wait for the current job or account check.')
                 if d.get('queuedStamp') and Path(d['path'].strip().strip('"')).stat().st_mtime_ns!=d['queuedStamp']:
                     raise ValueError('Queued footage changed. Review the source before submitting again.')
                 self.retry=None
-                self.jobs7.update(current=dict(args=d,tries=d.pop('_restores',0)),paused=False)
+                self.jobs7.update(current=dict(op=op,args=d,tries=d.pop('_restores',0)),paused=False)
                 self.commit()
             return super().submit(op,d)
     def settle(self,op):
         self.uncertain=(self.home/'turn7.json').exists()
-        if op=='run6':
+        if op in ('direct8','run6'):
             self.jobs7.update(current=None,paused=not (self.status.startswith('Finished') or self.db.get('pendingQuota')))
             self.commit()
     def advance(self):
@@ -77,7 +77,7 @@ class Worker(lab.Lab):
             if self.retry:
                 entry=self.retry;self.retry=None
                 if entry.get('session') and entry['session']!=self.db.get('latest6'):raise ValueError('Saved session changed')
-                self.submit('run6',dict(entry['args'],_restores=entry.get('tries',1)));return
+                self.submit(entry.get('op','run6'),dict(entry['args'],_restores=entry.get('tries',1)));return
             if self.jobs7['queue'] and not self.jobs7['paused']:
                 job=self.jobs7['queue'].pop(0)
                 try:self.submit('run6',job)

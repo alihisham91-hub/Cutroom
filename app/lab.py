@@ -223,9 +223,9 @@ class Lab:
         self.require_model(model)
         if self.stop.is_set():raise ValueError('Stopped')
         if timeline.probe(path)['seconds']>120:raise ValueError('Choose a clip of 120 seconds or less for Gemini')
-        rate='12' if 'Remotion6' in path.parts else '8'
-        clip=timeline.run('ffmpeg','-v','error','-i',str(path),'-an','-vf',f'fps={rate},scale=720:720:force_original_aspect_ratio=decrease:force_divisible_by=2','-c:v','libx264','-crf','24','-movflags','frag_keyframe+empty_moov','-f','mp4','-')
-        file=self.home/('ai-'+sha(model.encode()+prompt.encode()+clip)+'.json')
+        rate='12' if 'Remotion6' in path.parts or getattr(self,'turn_stage','') in ('editor8','director8') else '8'
+        clip=timeline.run('ffmpeg','-v','error','-i',str(path),*(['-c:a','aac','-ac','1','-b:a','64k'] if getattr(self,'turn_stage','') in ('editor8','director8') else ['-an']),'-vf',f'fps={rate},scale=720:720:force_original_aspect_ratio=decrease:force_divisible_by=2','-c:v','libx264','-crf','24','-movflags','frag_keyframe+empty_moov','-f','mp4','-')
+        file=self.home/('ai-' +sha(model.encode()+prompt.encode()+clip)+'.json')
         if file.exists():return read(file,{})
         self.note('Checking Gemini quota')
         try:rows=self.refresh_quota()
@@ -294,7 +294,7 @@ class Lab:
                 self.db['notes'].insert(0,d['note'][:1500]);self.persist();return {}
             if self.db.get('pendingQuota') and op not in ('check6','daily','browse','catalog','portfolio','quick','analyze','edit6'):
                 raise ValueError('A job is waiting for Gemini. Cancel automatic resume before replacing it.')
-            if op=='run6':self.migration_pending=False
+            if op in ('direct8','run6'):self.migration_pending=False
             self.rejected=set()
             self.active_model=None
             self.meter=Meter(op,d,self.history)
@@ -316,7 +316,7 @@ class Lab:
                     op=ticket['op']
                     self.db.pop('pendingQuota');self.ready_ticket=None;self.persist()
                     if op=='run6' and (ticket['session']!=self.db.get('latest6') or remotion6.public(self).get('done')):return
-                    if op in ('run6','resume','direct','review','reference','custom','example'):
+                    if op in ('direct8','run6','resume','direct','review','reference','custom','example'):
                         self.submit(op,ticket['args'])
                 elif not self.polling and time.time()>=self.next_poll:
                     self.polling=True
@@ -339,7 +339,11 @@ class Lab:
             self.note('Running • '+op)
             if op=='run6' and d.get('model')!='auto':self.note('Pinned Gemini')
             if d.get('recovery'):self.note('Automatically resuming saved films')
-            if op in ('browse','daily','portfolio','catalog'):
+            if op=='direct8':
+                import director8
+                self.turn_stage='director8'
+                director8.run(self,d)
+            elif op in ('browse','daily','portfolio','catalog'):
                 if op=='daily':self.db['last']=today();self.persist()
                 targets=(self.db['watch'] if op=='daily' else list(references.DIRECTORY.values()) if op=='catalog' else list(references.DIRECTORY.values())[:7] if op=='portfolio' else [d['url']])
                 for url in targets:

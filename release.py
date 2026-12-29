@@ -13,7 +13,7 @@ def build(notes):
         if key.endswith('.py'):compile(data,key,'exec')
         files[key]=sha256(data).hexdigest()
     version=(root/'app/version.txt').read_text().strip()
-    assert re.fullmatch(r'7\.\d+\.\d+',version)
+    assert re.fullmatch(r'[78]\.\d+\.\d+',version)
     obj=dict(version=version,base='studio7-win64-v1',notes=notes,files=files)
     (root/'release.json').write_text(json.dumps(obj,indent=2)+'\n',encoding='utf8')
 if __name__=='__main__':build(sys.argv[1])

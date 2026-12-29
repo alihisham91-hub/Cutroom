@@ -1,6 +1,15 @@
-# Cutroom Studio 7 for Windows
+# Cutroom Studio 8 for Windows
 
 This branch distributes application updates for an existing Studio 7 installation. The main branch serves the older Cutroom 3 client.
+
+## Director
+From Studio 7.2, install the 7.3 bridge first. Fully quit and restart before checking again for 8.0. Do not overwrite your Windows installation with a GitHub source ZIP.
+
+Director sends a proxy with sound to your selected Gemini CLI model. Supply approved copy and check all transcription. The first pass sees only the footage, brief and copy. Optional reference video gets a separate silent study of the first 12 seconds. The designer receives written observations. Review style frames at source aspect, animate a selection, edit individual layers, compare with the original and check text bounds. Source is conformed to 30 fps and a 1920 pixel long edge for design. Keep your original media.
+
+Save before changing sessions. Point tracking follows a high-contrast detail for up to 15 seconds and can drift. Critique reviews a sampled composite. It is advisory. Check every factual claim, word, face, gesture and transition yourself. Revise creates a new project. Proof files and revisions remain in the Director8 project directory.
+
+Adobe files generates Build.jsx in a child folder of the conformed plate. Keep these together. Run the script inside After Effects to build native graphics and accept the optional MOGRT export. Install matching fonts. Premiere can edit exposed controls and import caption SRT. Edit vector geometry and keyframes in After Effects. Preview typography and temporal interpolation may differ across hosts. No Adobe runtime is bundled.
 
 ## Install an update
 
@@ -8,12 +17,12 @@ In Salma or the main editor, choose **Updates** and then **Install & restart**. 
 
 If the app cannot open, close Cutroom and run **Update Cutroom.cmd** in the installation folder. The 7.2 launcher creates that file on first run. This route requires the bundled Python runtime and internet access. It uses the same installation lock, version checks and startup rollback.
 
-The updater resolves the studio-7 branch to a commit and loads the release manifest and archive from that exact revision. It checks paths and SHA-256 digests, backs up changed files, and restores them if startup fails. This trusts maintainers with write access to this branch. Checksums detect mismatches and do not independently authenticate maintainers.
+The updater resolves the studio-8 branch to a commit and loads the release manifest and archive from that exact revision. It checks paths and SHA-256 digests, backs up changed files, and restores them if startup fails. This trusts maintainers with write access to this branch. Checksums detect mismatches and do not independently authenticate maintainers.
 
 ## Publish the next release
 
-1. Start with the current studio-7 branch. Edit the application files under app and increment the three-part version in app/version.txt.
+1. Start with the current studio-8 branch. Edit the application files under app and increment the three-part version in app/version.txt.
 2. Run `python -B release.py "Short release notes"`. Test against a disposable Studio installation. Leave untracked files outside app.
-3. Commit the application and release.json together and push to studio-7. A higher version appears on the next check. No GitHub token or Git installation is required on the receiving PC.
+3. Commit the application and release.json together and push to studio-8. A higher version appears on the next check. No GitHub token or Git installation is required on the receiving PC.
 
 Keep the runtime base unchanged for incremental updates. Use a full installation for runtime changes, dependency upgrades, renames or removals. Old paths are never deleted by the update channel.
