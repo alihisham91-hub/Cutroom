@@ -1,46 +1,78 @@
 let labData,labTab='Remotion',labId='1-5',labBefore=false,labTimer
 const studies=['Phase shift','In motion','Botanical'].map((name,i)=>({id:(i+1)+'-5',name,duration:5,idea:['Parametric knot • spatial lettering','Sliced typography • radial sculpture','Animated illustration • live action'][i]}))
-let statusPending=false, lastContact=Date.now(),startupRetry
+let statusPending=false,lastContact=Date.now(),startupRetry,misses7=0,needsState7=false
 async function labCall(action,fields={}){
- const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),['state','pulse7'].includes(action)?4500:30000)
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),['state','pulse7'].includes(action)?10000:30000)
  try{
-  const response=await fetch('/salma',{method:'POST',signal:ctrl.signal,body:JSON.stringify({key,action,...fields})})
+  const body=JSON.stringify({key,action,...fields})
+  let response,raw
+  try{
+   response=await fetch('/salma',{method:'POST',signal:ctrl.signal,body,cache:'no-store'})
+   raw=await response.text()
+  }catch(cause){throw Object.assign(Error('Local status request interrupted'),{offline7:true,cause})}
   if(response.status===403)throw Error('Session changed. Use the newest Cutroom window.')
-  const res=await response.json()
+  if(response.status>=500)throw Object.assign(Error('Local service unavailable'),{offline7:true})
+  const res=JSON.parse(raw)
   if(res.error)throw Error(res.error)
   return res
  }finally{clearTimeout(timer)}
 }
 function showDisconnect(e){
- const seconds=Math.floor((Date.now()-lastContact)/1000)
+ needsState7=true
+ if(!e.offline7){
+  console.error('Cutroom status',e)
+  if($('lsMsg'))$('lsMsg').textContent='Status error · '+e.message
+  return
+ }
+ misses7++
  if(!$('lsMsg'))return
- $('lsMsg').textContent=e.name==='AbortError'||e instanceof TypeError?'Reconnecting to Cutroom · last update '+seconds+'s ago':e.message
- $('clock6').textContent='Live status unavailable. Retrying automatically…'
- $('bar6').hidden=true
+ const seconds=Math.floor((Date.now()-lastContact)/1000)
+ $('lsMsg').textContent=(misses7===1?'Refreshing status':'Reconnecting to Cutroom')+' · last update '+seconds+'s ago'
+ $('clock6').textContent='Showing last known progress · retrying automatically'
  for(const id of ['sixStart','sixResume','queue7','lsStop'])if($(id))$(id).disabled=true
 }
 async function showSalma(){
  clearTimeout(startupRetry)
- try{labData=await labCall('state');lastContact=Date.now();if(!$('lab').open)$('lab').showModal();labDraw();clearInterval(labTimer);labTimer=setInterval(labPoll,1000);if(!labData.busy&&!labData.checking)account6('status6')}catch(e){
- if(!(e instanceof TypeError||e.name==='AbortError'))return alert(e.message)
- if(!$('lab').open)$('lab').showModal()
- put('lab','<div class=tray>Reconnecting to Cutroom…</div>')
- startupRetry=setTimeout(()=>{if($('lab').open)showSalma()},1500)
+ try{labData=await labCall('state')}
+ catch(e){
+  if(!e.offline7)return alert(e.message)
+  if(!$('lab').open)$('lab').showModal()
+  put('lab','<div class=tray>Reconnecting to Cutroom…</div>')
+  startupRetry=setTimeout(()=>{if($('lab').open)showSalma()},1200)
+  return
  }
+ lastContact=Date.now();misses7=0;needsState7=false
+ if(!$('lab').open)$('lab').showModal()
+ clearInterval(labTimer);labTimer=setInterval(labPoll,1000)
+ try{labDraw()}catch(e){showDisconnect(e);return}
+ if(!labData.busy&&!labData.checking)account6('status6')
 }
 async function labPoll(){
  if(!$('lab').open){clearInterval(labTimer);return}
- if(statusPending)return
+ if(statusPending||!labData)return
  statusPending=true
- try{let prev=labData;const tick=await labCall('pulse7')
- labData=tick.rev===prev.rev?{...prev,...tick}:await labCall('state')
- lastContact=Date.now();labStatus()
- if(prev.rev==='starting'){labDraw();if(!labData.busy&&!labData.checking)account6('status6');return}
+ let prev=labData,next
+ try{
+  if(needsState7)next=await labCall('state')
+  else{
+   const tick=await labCall('pulse7')
+   next=tick.rev===prev.rev?{...prev,...tick}:await labCall('state')
+  }
+  lastContact=Date.now();misses7=0;needsState7=false
+ }catch(e){statusPending=false;showDisconnect(e);return}
+ try{
+  labData=next
+  if(prev.rev==='starting'&&next.rev!=='starting'){labDraw();if(!next.busy&&!next.checking)account6('status6');return}
+  labStatus()
  if(JSON.stringify(prev.models)!==JSON.stringify(labData.models))fillModels($('lsModel').value)
  if(labTab==='Remotion'&&JSON.stringify(prev.r6)!==JSON.stringify(labData.r6))sixBoard()
  if(labTab==='Studio'&&prev.jobs.length!==labData.jobs.length){labId=labData.jobs[0].id;labList();labPlay()}
  if(prev.busy&&!labData.busy){if(labTab==='Remotion')sixBoard();else if(labTab==='Studio'&&prev.research.length!==labData.research.length)labDraw();else if(labTab==='Studio')labList();else labDraw()}
- }catch(e){showDisconnect(e)}finally{statusPending=false}
+ }catch(e){
+  console.error('Cutroom display',e)
+  labData=prev;needsState7=true
+  if($('lsMsg'))$('lsMsg').textContent='Display error · '+e.message
+ }finally{statusPending=false}
 }
 async function account6(action){
  try{await labCall(action);await labPoll()}catch(e){$('account6').textContent=e.message}
@@ -121,7 +153,7 @@ function fillModels(previous){
 }
 function labDraw(){
  const model=$('lsModel')?.value, tabs=['Remotion','Studio','Evidence','Research','Memory','Controls']
- put('lab','<div class="tray line"><span class=title>SALMA <span style="color:#85dbc4">/ 7.1</span></span>'+tabs.map(t=>'<button class="'+(t===labTab?'sel':'')+'" onclick="labTab=this.textContent;labDraw()">'+t+'</button>').join('')+'<span class=fill></span><small id=lsBudget></small><button class=upgrade7 onclick="openUpdates()">Updates</button><button onclick="$(\'lab\').close()">Back to edit ×</button></div><div id=lsBody class=body></div><div class="tray line foot"><select style="width:225px;margin:0" id=lsModel>'+labData.models.map(m=>'<option>'+esc(m)+'</option>').join('')+'</select><div class=fill style="min-width:240px"><div id=lsMsg role=status></div><div id=clock6></div><progress id=bar6 max=100 hidden aria-label="Current job progress"></progress></div><button id=lsStop onclick="task(\'stop\')">Stop job</button><button onclick="task(\'home\')">Studio files ↗</button></div>')
+ put('lab','<div class="tray line"><span class=title>SALMA <span style="color:#85dbc4">/ 7.1.1</span></span>'+tabs.map(t=>'<button class="'+(t===labTab?'sel':'')+'" onclick="labTab=this.textContent;labDraw()">'+t+'</button>').join('')+'<span class=fill></span><small id=lsBudget></small><button class=upgrade7 onclick="openUpdates()">Updates</button><button onclick="$(\'lab\').close()">Back to edit ×</button></div><div id=lsBody class=body></div><div class="tray line foot"><select style="width:225px;margin:0" id=lsModel>'+labData.models.map(m=>'<option>'+esc(m)+'</option>').join('')+'</select><div class=fill style="min-width:240px"><div id=lsMsg role=status></div><div id=clock6></div><progress id=bar6 max=100 hidden aria-label="Current job progress"></progress></div><button id=lsStop onclick="task(\'stop\')">Stop job</button><button onclick="task(\'home\')">Studio files ↗</button></div>')
  fillModels(model)
  labStatus()
  if(labTab==='Remotion'){sixDraw();return}
@@ -254,3 +286,10 @@ async function sixEditor(version){
  $('sixEdit').scrollIntoView()
 }
 async function sixPremiere(version){await api('state');if(!s.connected||!s.destination)return alert('Connect Premiere first.');if(confirm('Import the rendered film into '+s.destination+'?'))task('send',{version,target:s.destination})}
+
+if(typeof window!=='undefined'){
+ const refresh7=()=>{if($('lab')?.open&&labData&&!document.hidden){needsState7=true;labPoll()}}
+ window.addEventListener('online',refresh7)
+ window.addEventListener('pageshow',refresh7)
+ document.addEventListener('visibilitychange',refresh7)
+}

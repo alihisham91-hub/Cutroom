@@ -5,10 +5,10 @@ let editPolling=false
 async function api(op,d={}){
  if(op==='state'&&editPolling)return
  if(op==='state')editPolling=true
- const controller=new AbortController(),timer=op==='state'?setTimeout(()=>controller.abort(),5000):null
+ const controller=new AbortController(),timer=op==='state'?setTimeout(()=>controller.abort(),10000):null
  try{const x=await (await fetch('/'+op,{signal:controller.signal,method:'POST',body:JSON.stringify({...d,key})})).json()
  if(x.error)throw Error(x.error)
- if(op==='state'){s=x;render()}else await api('state')
+ if(op==='state'){s=x;try{render()}catch(e){console.error(e);$('status').textContent='Display error · '+e.message}}else await api('state')
  }catch(e){if(op==='state')$('status').textContent='Reconnecting to Cutroom…';else alert(e.message)}finally{clearTimeout(timer);if(op==='state')editPolling=false}
 }
 function dialog(html){put('body',html);$('modal').showModal()}

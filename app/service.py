@@ -4,6 +4,7 @@ from pathlib import Path
 from resilience import contain,terminate,event
 ROOT=Path(__file__).resolve().parent
 class Service:
+    fields='rev busy status meter activeModel checking account quota waiting nextPoll waitReason polling queued uncertain'.split()
     def __init__(self,home,entry=ROOT/'salma_worker.py',timeout=30):
         self.home=home/'Salma5';self.home.mkdir(parents=True,exist_ok=True)
         self.guard=threading.RLock()
@@ -76,7 +77,7 @@ class Service:
             common=dict(worker=self.health())
             if not self.ready.is_set():common.update(status=self.reason,busy=True,meter=None)
             if op=='state':return dict(v,**common)
-            keys='rev busy status meter activeModel checking account quota waiting nextPoll waitReason polling queued uncertain'.split()
+            keys=self.fields
             return dict({k:v.get(k) for k in keys},**common)
         if not self.ready.is_set():raise ValueError(self.reason)
         if op in ('send','folder','ae','session6','review6','files6','studio6','ae6','code6'):

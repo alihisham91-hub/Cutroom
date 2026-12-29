@@ -16,7 +16,11 @@ def alive(pid,port,trial=False):
     except (ValueError,OSError,http.client.HTTPException):return False
     finally:conn.close()
 
-def supervise(entry,port=47844,interval=3,grace=60,delay=2):
+def host_responding(beat):
+    try:return time.time()-beat.stat().st_mtime<8
+    except OSError:return False
+
+def supervise(entry,port=47844,interval=2,grace=20,delay=2):
     key=secrets.token_hex(24)
     trial=False;refresh=False
     failures=[]
@@ -30,10 +34,13 @@ def supervise(entry,port=47844,interval=3,grace=60,delay=2):
             while proc.poll() is None:
                 try:proc.wait(interval);break
                 except subprocess.TimeoutExpired:pass
+                beat=HOME/('host-'+str(proc.pid)+'.alive')
                 if alive(proc.pid,port,trial):
                     last=time.monotonic()
                     if trial:updates7.finish();trial=False
-                elif time.monotonic()-last>grace and proc.poll() is None:
+                elif not trial and host_responding(beat):
+                    last=time.monotonic()
+                elif time.monotonic()-last>(45 if trial else grace) and proc.poll() is None:
                     proc.terminate();proc.wait();break
         except KeyboardInterrupt:
             if proc.poll() is None:proc.terminate()

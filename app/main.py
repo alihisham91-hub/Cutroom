@@ -1,3 +1,17 @@
+import sys,os,json,time
+from pathlib import Path
+front_mode=__name__=='__main__' and sys.argv[1:] in (['--start','--front'],['--restore','--front'])
+owner=os.getpid()
+if front_mode:
+    output=sys.stdout;sys.stdout=sys.stderr
+    boot=json.loads(sys.stdin.readline())
+    owner=boot['owner']
+    sys.argv.pop()
+elif __name__=='__main__' and sys.argv[1:] in (['--start'],['--restore']):
+    import host7
+    root=Path(__file__).resolve().parent
+    directory=root.parent/'Projects' if (root/'portable').exists() else Path(os.environ['LOCALAPPDATA'])/'Cutroom4'
+    sys.exit(host7.run(directory,sys.stdin.readline().strip(),sys.argv[1]))
 from timeline import *
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import os,secrets,base64,statistics,sys,re,webbrowser,urllib.request,traceback
@@ -8,7 +22,7 @@ port=47844
 url=f'http://127.0.0.1:{port}'
 managed=__name__=='__main__' and sys.argv[1:] in (['--start'],['--restore'])
 restoring=managed and sys.argv[1]=='--restore'
-token=sys.stdin.readline().strip() if managed else secrets.token_hex(24)
+token=boot["key"] if front_mode else sys.stdin.readline().strip() if managed else secrets.token_hex(24)
 if not re.fullmatch('[a-f0-9]{48}',token):raise ValueError('Invalid startup key')
 from link import Link
 import salma,motion,lab
@@ -208,7 +222,7 @@ def command(op,d):
     elif op=='linkFolder':os.startfile(str(link.root))
     elif op=='quit':
         if state['busy']:raise ValueError('Stop the running job first')
-        threading.Thread(target=server.shutdown,daemon=True).start()
+        threading.Timer(.2,server.shutdown).start()
     elif op=='stop':stop.set()
     elif op in ('openAE','favorite','motionFiles'):
         index=int(d['index'])
@@ -293,7 +307,7 @@ class Handler(BaseHTTPRequestHandler):
     def valid(self):return self.headers.get('Host')==url[7:]
     def do_GET(self):
         if not self.valid():return self.send_error(403)
-        if self.path=='/health':return self.reply(dict(pid=os.getpid(),worker=studio.health(),version=updates7.installed()))
+        if self.path=='/health':return self.reply(dict(pid=owner,front=os.getpid(),pipeAge=round(time.monotonic()-studio.received,2) if front_mode else 0,worker=studio.health(),version=updates7.installed()))
         six=re.fullmatch('/'+token+r'/render6/(F[123]-v[12]|Edit-[0-9a-f]{10})/film\.mp4',self.path)
         if six:
             import remotion6
@@ -383,7 +397,8 @@ if __name__=='__main__':
         server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
         link=Link(home,state)
         from service import Service
-        studio=Service(home)
+        from host7 import Front
+        studio=Front(home,output) if front_mode else Service(home)
         def monitor():
             while True:
                 try:
@@ -409,6 +424,7 @@ if __name__=='__main__':
         listener.join()
         studio.shutdown()
         server.server_close()
+        if front_mode:os._exit(71 if channel.stopping else 0)
         if channel.stopping:sys.exit(71)
     except Exception:
         (home/'server-error.log').write_text(traceback.format_exc(),encoding='utf8')
