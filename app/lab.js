@@ -1,4 +1,4 @@
-let labData,labTab='Director',labId='1-5',labBefore=false,labTimer
+let labData,labTab='Explainer',labId='1-5',labBefore=false,labTimer
 const studies=['Phase shift','In motion','Botanical'].map((name,i)=>({id:(i+1)+'-5',name,duration:5,idea:['Parametric knot • spatial lettering','Sliced typography • radial sculpture','Animated illustration • live action'][i]}))
 let statusPending=false,lastContact=Date.now(),startupRetry,misses7=0,needsState7=false
 async function labCall(action,fields={}){
@@ -67,7 +67,7 @@ async function labPoll(){
  if(JSON.stringify(prev.models)!==JSON.stringify(labData.models))fillModels($('lsModel').value)
  if(labTab==='Remotion'&&JSON.stringify(prev.r6)!==JSON.stringify(labData.r6))sixBoard()
  if(labTab==='Studio'&&prev.jobs.length!==labData.jobs.length){labId=labData.jobs[0].id;labList();labPlay()}
- if((prev.busy||prev.waiting)&&!labData.busy&&!labData.waiting){if(labTab==='Director')director.refresh();else if(labTab==='Remotion')sixBoard();else if(labTab==='Studio'&&prev.research.length!==labData.research.length)labDraw();else if(labTab==='Studio')labList();else labDraw()}
+ if((prev.busy||prev.waiting)&&!labData.busy&&!labData.waiting){if(labTab==='Explainer')explainer.refresh();else if(labTab==='Director')director.refresh();else if(labTab==='Remotion')sixBoard();else if(labTab==='Studio'&&prev.research.length!==labData.research.length)labDraw();else if(labTab==='Studio')labList();else labDraw()}
  }catch(e){
   console.error('Cutroom display',e)
   labData=prev;needsState7=true
@@ -89,14 +89,14 @@ function labStatus(){
  const q=labData.quota||{}, waiting=labData.waiting
  const date=t=>new Date(t*1000).toLocaleString()
  const windows=[['five','5h'],['week','Week']].filter(([k])=>q[k])
- $('lsBudget').textContent=windows.map(([k,title])=>title+' '+q[k].left+'%').join(' · ')||'Gemini quota unchecked'
+ $('lsBudget').textContent=windows.map(([k,title])=>title+' '+q[k].left+'%').join(' · ')||'Claude allowance shows after the first job'
  $('lsBudget').title=windows.map(([k,title])=>title+' reset '+(q[k].reset?date(q[k].reset):'unknown')).join(' · ')
  if($('limit6')){
   $('limit6').hidden=!waiting&&!labData.previousFailure&&!labData.uncertain
-  $('why6').textContent=labData.uncertain?'A Gemini turn may have completed. Automatic retries are paused.':waiting?labData.waitReason:''
-  $('wait6').textContent=waiting?(labData.polling?'Checking Gemini…':labData.nextPoll?'Auto-resume check '+date(labData.nextPoll)+' · '+time6(labData.nextPoll-Date.now()/1000):'Checking Gemini when connected'):''
+  $('why6').textContent=labData.uncertain?'A Claude reply may have completed. Automatic retries are paused.':waiting?labData.waitReason:''
+  $('wait6').textContent=waiting?(labData.polling?'Checking Claude…':labData.nextPoll?'Auto-resume check '+date(labData.nextPoll)+' · '+time6(labData.nextPoll-Date.now()/1000):'Checking Claude when connected'):''
   $('checkQuota6').hidden=$('stopWait6').hidden=!waiting
-  $('prior6').textContent=labData.previousFailure?'Previous CLI issue · '+labData.previousFailure:''
+  $('prior6').textContent=labData.previousFailure?'Last problem · '+labData.previousFailure:''
   for(const id of ['sixStart','sixResume'])if($(id))$(id).disabled=!!(waiting||labData.busy||labData.checking)
  }
  const m=labData.meter, bar=$('bar6')
@@ -126,7 +126,7 @@ function labStatus(){
  }
  $('lsMsg').textContent=labData.status
  if(labData.uncertain){
-  $('lsMsg').textContent=labData.status?.startsWith('Paused')?labData.status:'Gemini reply unverified · Confirm before retrying'
+  $('lsMsg').textContent=labData.status?.startsWith('Paused')?labData.status:'Claude reply unverified · Confirm before retrying'
   const n=labData.r6?.studios?.length||0
   if(n)$('clock6').textContent=n+' studios saved · '+(labData.r6?.films?.length||0)+' films saved · Resume keeps this session'
  }
@@ -138,11 +138,11 @@ function labStatus(){
 async function task(action,extra={}){
  try{
  if(labData.uncertain&&['resume','canvas','assess','remix','direct','review','reference'].includes(action)){
-  if(!confirm('A previous Gemini reply could not be verified. Retry with possible duplicate quota use?'))return
+  if(!confirm('A previous Claude reply could not be verified. Retry with possible duplicate quota use?'))return
   extra.confirmRetry=true
  }
  if(labData.checkpoint&&!labData.busy&&['canvas','assess','remix'].includes(action)&&!confirm('Replace the paused checkpoint? Completed versions remain available.'))return
- if((['resume','canvas','assess','direct','review','reference'].includes(action)||action==='remix'&&($('lsRef').value||$('lsSamples').value||$('lsQA').checked))&&!confirm('Send silent project and selected reference proxies and relevant project context to Gemini via agy? Creative direction includes recent saved notes. Each review may use two calls. Generated programs can use one extra code repair per project.'))return
+ if((['resume','canvas','assess','direct','review','reference'].includes(action)||action==='remix'&&($('lsRef').value||$('lsSamples').value||$('lsQA').checked))&&!confirm('Send frames from the project and selected references, with the brief, to Claude? Creative direction includes recent saved notes. Each review may use two calls. Generated programs can use one extra code repair per project.'))return
  await labCall(action,{sample:$('lsSamples')?.value,seconds:$('lsSeconds')?.value,resolution:$('lsRes')?.value,count:$('lsCount')?.value,reference:$('lsRef')?.value,alpha:$('lsAlpha')?.checked,path:$('lsPath')?.value,brief:$('lsBrief')?.value,duration:$('lsDuration')?.value,blend:$('lsBlend')?.checked,review:$('lsQA')?.checked,model:$('lsModel').value,id:labId,...extra})
  await labPoll()
  if(['settings','note'].includes(action))labDraw()
@@ -150,16 +150,17 @@ async function task(action,extra={}){
 }
 function fillModels(previous){
  const select=$('lsModel'), ids=labData.models
- select.innerHTML='<option value="auto">Auto · Best Gemini</option>'+ids.map(m=>'<option>'+esc(m)+'</option>').join('')
+ select.innerHTML='<option value="auto">Auto · Best Claude</option>'+ids.map(m=>'<option>'+esc(m)+'</option>').join('')
  select.value=ids.includes(previous)?previous:'auto'
  select.title=select.value
  select.onchange=()=>select.title=select.value
 }
 function labDraw(){
- const model=$('lsModel')?.value, tabs=['Director','Remotion','Studio','Evidence','Research','Memory','Controls']
- put('lab','<div class="tray line"><span class=title>SALMA <span style="color:#85dbc4">/ 8.0.0</span></span>'+tabs.map(t=>'<button class="'+(t===labTab?'sel':'')+'" onclick="labTab=this.textContent;labDraw()">'+t+'</button>').join('')+'<span class=fill></span><small id=lsBudget></small><button class=upgrade7 onclick="openUpdates()">Updates</button><button onclick="$(\'lab\').close()">Back to edit ×</button></div><div id=lsBody class=body></div><div class="tray line foot"><select style="width:225px;margin:0" id=lsModel>'+labData.models.map(m=>'<option>'+esc(m)+'</option>').join('')+'</select><div class=fill style="min-width:240px"><div id=lsMsg role=status></div><div id=clock6></div><progress id=bar6 max=100 hidden aria-label="Current job progress"></progress></div><button id=lsStop onclick="task(\'stop\')">Stop job</button><button onclick="task(\'home\')">Studio files ↗</button></div>')
+ const model=$('lsModel')?.value, tabs=['Explainer','Director','Remotion','Studio','Evidence','Research','Memory','Controls']
+ put('lab','<div class="tray line"><span class=title>SALMA <span style="color:#85dbc4">/ 8.1.0</span></span>'+tabs.map(t=>'<button class="'+(t===labTab?'sel':'')+'" onclick="labTab=this.textContent;labDraw()">'+t+'</button>').join('')+'<span class=fill></span><small id=lsBudget></small><button class=upgrade7 onclick="openUpdates()">Updates</button><button onclick="$(\'lab\').close()">Back to edit ×</button></div><div id=lsBody class=body></div><div class="tray line foot"><select style="width:225px;margin:0" id=lsModel>'+labData.models.map(m=>'<option>'+esc(m)+'</option>').join('')+'</select><div class=fill style="min-width:240px"><div id=lsMsg role=status></div><div id=clock6></div><progress id=bar6 max=100 hidden aria-label="Current job progress"></progress></div><button id=lsStop onclick="task(\'stop\')">Stop job</button><button onclick="task(\'home\')">Studio files ↗</button></div>')
  fillModels(model)
  labStatus()
+ if(labTab==='Explainer'){explainer.draw();return}
  if(labTab==='Director'){director.draw();return}
  if(labTab==='Remotion'){sixDraw();return}
  if(labTab==='Studio'){
@@ -175,7 +176,7 @@ function labDraw(){
  <div><input type=checkbox id=lsAlpha> Export ProRes 4444 overlay</div>
  <div><input type=checkbox id=lsQA> Review even without reference</div>
  <p>Adding a reference requests a review and up to one revision. Each generation or review uses your local budget.</p>
- <button id=lsResume onclick="task('resume')">Resume saved job</button> <button class=mint onclick="task('canvas')">Create with Gemini ↗</button>
+ <button id=lsResume onclick="task('resume')">Resume saved job</button> <button class=mint onclick="task('canvas')">Create with Claude ↗</button>
  <div class=divider></div>
  <details><summary>Source analysis and layer workflow</summary>
  <p>Use a local video above. The older layer workflow renders vertical studies and supports Blender sequencer export.</p>
@@ -199,12 +200,12 @@ function labDraw(){
  labList();labPlay();return}
  let body='',info=labData.log.join('\n')
  if(labTab==='Evidence'){
- body='<div class=eyebrow>Local measurements</div><h1>Visual evidence</h1><p>Start a scan in Studio. Full JSON reports and the Story Graph are saved in Studio files.</p><button onclick="task(\'analyze\',{path:sessionStorage.lsPath||\'\',refresh:true})">Refresh full scan</button><pre>'+esc(JSON.stringify(labData.analysis||'No scans yet',null,2))+'</pre><h3>Latest creative review</h3><pre>'+esc(JSON.stringify(labData.review||'No Gemini review yet',null,2))+'</pre>'
+ body='<div class=eyebrow>Local measurements</div><h1>Visual evidence</h1><p>Start a scan in Studio. Full JSON reports and the Story Graph are saved in Studio files.</p><button onclick="task(\'analyze\',{path:sessionStorage.lsPath||\'\',refresh:true})">Refresh full scan</button><pre>'+esc(JSON.stringify(labData.analysis||'No scans yet',null,2))+'</pre><h3>Latest creative review</h3><pre>'+esc(JSON.stringify(labData.review||'No Claude review yet',null,2))+'</pre>'
  info=JSON.stringify(labData.tools,null,2)}
  if(labTab==='Research'){
- body='<div class=eyebrow>Private Edge profile</div><h1>Artist research</h1><button class=mint onclick="task(\'portfolio\')">Scan four studios + three projects</button> <button onclick="task(\'catalog\')">Scan full directory</button><p>Local only. Where playback permits, the scanner captures up to 24 frames. Choose samples in Studio to compare visual design. A full film is stronger evidence for timing.</p><div class=line>'+Object.keys(labData.directory).map((n,i)=>'<button onclick="$(\'lsUrl\').value=Object.values(labData.directory)['+i+']">'+esc(n)+'</button>').join('')+'</div><div class=divider></div>Public HTTPS page<input id=lsUrl value="https://buck.co/"><div class=line><button class=mint onclick="task(\'browse\',{url:$(\'lsUrl\').value,visible:true})">Watch browser · 90s</button><button onclick="task(\'browse\',{url:$(\'lsUrl\').value})">Scan in background</button></div><p>Collects links and up to 24 samples from the first visible HTML video where playback works. No automatic cloud calls.</p>'+labData.research.map((r,i)=>'<div class=tile><b>'+esc(r.title)+'</b>'+esc(r.date)+' · '+r.samples.length+' samples · '+esc(r.url)+'<p>'+esc(r.warning||'')+'</p>'+(r.samples.length>1?'<button onclick="task(\'reference\',{index:'+i+'})">Study with Gemini</button>':'')+'<details><summary>'+r.links.length+' discovered links</summary>'+r.links.map((a,j)=>'<button onclick="$(\'lsUrl\').value=labData.research['+i+'].links['+j+'][1]">'+esc(a[0])+'</button>').join(' ')+'</details></div>').join('')}
- if(labTab==='Memory')body='<div class=eyebrow>Creative memory</div><h1>Lessons and feedback</h1><p>The most recent eight notes feed Gemini direction, up to 3,000 characters.</p><textarea id=lsNote rows=5 placeholder="Which choices worked? What should Salma avoid?"></textarea><button onclick="if($(\'lsNote\').value.trim())task(\'note\',{note:$(\'lsNote\').value})">Save lesson</button>'+labData.notes.map(n=>'<div class=tile>'+esc(n)+'</div>').join('')
- if(labTab==='Controls')body='<div class=eyebrow>Gemini & automation</div><h1>Subscription quota</h1><p>Salma checks the five-hour and weekly allowances before new Gemini requests. Pending jobs resume after quota returns. Keep Cutroom running, or reopen it later. Paid overages remain blocked.</p><h3>Research watchlist</h3>One public URL per line, up to 20<textarea id=lsWatch rows=7>'+esc(labData.watch.join('\n'))+'</textarea><div><input type=checkbox id=lsAuto '+(labData.auto?'checked':'')+'> Daily background scan while Cutroom runs</div><p>Enabling this keeps the process running when the window closes. Quit from the Premiere dialog. Weekly.md contains a rolling seven-day log.</p><button class=mint onclick="task(\'settings\',{watch:$(\'lsWatch\').value,auto:$(\'lsAuto\').checked})">Save settings</button>'
+ body='<div class=eyebrow>Private Edge profile</div><h1>Artist research</h1><button class=mint onclick="task(\'portfolio\')">Scan four studios + three projects</button> <button onclick="task(\'catalog\')">Scan full directory</button><p>Local only. Where playback permits, the scanner captures up to 24 frames. Choose samples in Studio to compare visual design. A full film is stronger evidence for timing.</p><div class=line>'+Object.keys(labData.directory).map((n,i)=>'<button onclick="$(\'lsUrl\').value=Object.values(labData.directory)['+i+']">'+esc(n)+'</button>').join('')+'</div><div class=divider></div>Public HTTPS page<input id=lsUrl value="https://buck.co/"><div class=line><button class=mint onclick="task(\'browse\',{url:$(\'lsUrl\').value,visible:true})">Watch browser · 90s</button><button onclick="task(\'browse\',{url:$(\'lsUrl\').value})">Scan in background</button></div><p>Collects links and up to 24 samples from the first visible HTML video where playback works. No automatic cloud calls.</p>'+labData.research.map((r,i)=>'<div class=tile><b>'+esc(r.title)+'</b>'+esc(r.date)+' · '+r.samples.length+' samples · '+esc(r.url)+'<p>'+esc(r.warning||'')+'</p>'+(r.samples.length>1?'<button onclick="task(\'reference\',{index:'+i+'})">Study with Claude</button>':'')+'<details><summary>'+r.links.length+' discovered links</summary>'+r.links.map((a,j)=>'<button onclick="$(\'lsUrl\').value=labData.research['+i+'].links['+j+'][1]">'+esc(a[0])+'</button>').join(' ')+'</details></div>').join('')}
+ if(labTab==='Memory')body='<div class=eyebrow>Creative memory</div><h1>Lessons and feedback</h1><p>The most recent eight notes guide Claude, up to 3,000 characters.</p><textarea id=lsNote rows=5 placeholder="Which choices worked? What should Salma avoid?"></textarea><button onclick="if($(\'lsNote\').value.trim())task(\'note\',{note:$(\'lsNote\').value})">Save lesson</button>'+labData.notes.map(n=>'<div class=tile>'+esc(n)+'</div>').join('')
+ if(labTab==='Controls')body='<div class=eyebrow>Claude & automation</div><h1>Claude plan allowance</h1><p>Cutroom uses your Claude plan, never an API key. The five-hour and weekly allowance is read from each reply. When it runs out, the job waits and resumes after the reset.</p><h3>Research watchlist</h3>One public URL per line, up to 20<textarea id=lsWatch rows=7>'+esc(labData.watch.join('\n'))+'</textarea><div><input type=checkbox id=lsAuto '+(labData.auto?'checked':'')+'> Daily background scan while Cutroom runs</div><p>Enabling this keeps the process running when the window closes. Quit from the Premiere dialog. Weekly.md contains a rolling seven-day log.</p><button class=mint onclick="task(\'settings\',{watch:$(\'lsWatch\').value,auto:$(\'lsAuto\').checked})">Save settings</button>'
  put('lsBody','<div class=area>'+body+'</div><div class=col><div class=eyebrow>'+(labTab==='Evidence'?'Tool availability':'Activity')+'</div><pre>'+esc(info)+'</pre></div>')
 }
 function labList(){
@@ -243,16 +244,16 @@ async function editProgram(resume=false){
 showSalma()
 function sixDraw(){
  put('lsBody',`<div class="col sixForm">
- <div class=eyebrow>01 / Gemini + Remotion</div><h1>Independent studio</h1>
+ <div class=eyebrow>01 / Claude + Remotion</div><h1>Independent studio</h1>
  <div class="line workerStrip"><small id=worker7></small><button hidden id=clear7 onclick="if(confirm('Remove waiting films from the queue?'))task('clear7')">Clear queue</button></div>
- <div class=auth6><div id=account6 role=status></div><div class=line><button id=login6 onclick="account6('login6')">Sign in with Google ↗</button><button id=status6 onclick="account6('status6')">Refresh models</button></div></div>
- <div class=auth6 id=limit6 hidden><strong id=why6></strong><div id=wait6></div><p id=prior6 style="overflow-wrap:anywhere"></p><div class=line><button id=checkQuota6 onclick="task('recheckQuota')">Check quota now</button><button id=stopWait6 onclick="task('stop')">Cancel auto-resume</button></div></div>
+ <div class=auth6><div id=account6 role=status></div><div class=line><button id=login6 onclick="account6('login6')">Sign in to Claude ↗</button><button id=status6 onclick="account6('status6')">Check account</button></div></div>
+ <div class=auth6 id=limit6 hidden><strong id=why6></strong><div id=wait6></div><p id=prior6 style="overflow-wrap:anywhere"></p><div class=line><button id=checkQuota6 onclick="task('recheckQuota')">Check now</button><button id=stopWait6 onclick="task('stop')">Cancel auto-resume</button></div></div>
  <label>Creative brief</label><textarea id=sixBrief rows=4 placeholder="Leave blank for Salma to choose every creative decision."></textarea>
  <label>Source footage · optional</label><input id=sixPath placeholder="Local file or blank canvas">
  <div class=strip><div style="flex:2">Composition<select id=sixShape><option value=auto>Match footage · Auto</option><option value=wide>1280 × 720</option><option value=tall>720 × 1280</option><option value=square>1080 × 1080</option><option value=full>1920 × 1080</option><option value=reel>1080 × 1920</option></select></div><div style="flex:1">Seconds<input type=number id=sixSeconds min=2 max=30 value=8></div></div>
  <label id=refChoice><input type=checkbox id=sixRefs> Include studio references with footage</label>
  <input type=checkbox id=sixAlpha> ProRes 4444 overlay
- <p>Auto follows your footage at a 1920 px long edge. Without footage, Auto uses 1280 × 720 with studio research. Proxies are silent. Supply exact wording in the brief. Budget 3–6 Gemini calls.</p>
+ <p>Auto follows your footage at a 1920 px long edge. Without footage, Auto uses 1280 × 720 with studio research. Proxies are silent. Supply exact wording in the brief. Uses 3–6 Claude requests.</p>
  <div class=line><button class=mint id=sixStart onclick="sixRun(false)">Create three films</button><button hidden id=queue7 onclick="sixRun(false,true)">Queue next project</button><button id=sixResume onclick="sixRun(true)">Resume</button></div>
  <div class=divider></div><button onclick="task('check6')">Check connections</button><div class=muted id=sixTools></div>
  </div><div class="area review6"><div class=eyebrow>02 / Review room</div><h1>Project screenings</h1><div id=sixBoard></div><div id=sixEdit></div></div>`)
@@ -266,7 +267,7 @@ function sixBoard(){
  if(!$('sixBoard'))return
  const d=labData.r6,a=d.films||[]
  $('sixResume').hidden=!labData.latest6||d.done
- $('sixTools').textContent=['ffmpeg','ffprobe','agy'].map(x=>x+' '+(labData.tools[x]?'found':'missing')).join(' · ')
+ $('sixTools').textContent=['ffmpeg','ffprobe','claude'].map(x=>x+' '+(labData.tools[x]?'found':'missing')).join(' · ')
  const action=(label,op,f)=>'<button onclick="task(\''+op+'\',{version:\''+f.dir+'\'})">'+label+'</button>'
  put('sixBoard',`<div class="line"><small>${d.canvas?.[0]?d.canvas.join(' × ')+' · ':''}${d.solo?'Source only':(d.studios||[]).length+' studios sampled'}</small><span class=fill></span>${labData.latest6?'<button onclick="task(\'session6\')">Session files ↗</button>':''}${d.review?'<button onclick="task(\'review6\')">Review report ↗</button>':''}</div><p>${esc((d.studios||[]).join(' · '))}</p>`+
  (a.length?a.map(f=>`<div class=screen6><div class=frame722 style="width:min(100%,${d.canvas?.[1]?55*d.canvas[0]/d.canvas[1]:97.78}vh);aspect-ratio:${d.canvas?.[0]?d.canvas.join('/'):'16/9'}"><video controls muted playsinline loop src="/${key}/render6/${f.dir}/film.mp4"></video></div>
@@ -276,13 +277,13 @@ function sixBoard(){
 }
 async function sixRun(resume6,enqueue=false){
  const id=$('lsModel').value
- const label=id==='auto'?'Auto (Gemini only, up to 3 models)':id
+ const label=id==='auto'?'Auto (best Claude)':id
  if(labData.checking)return alert('Wait for the account check to finish.')
- if(id!=='auto'&&!labData.models.includes(id))return alert('Click Refresh models and select a Gemini ID in the bottom bar.')
+ if(id!=='auto'&&!labData.models.includes(id))return alert('Choose a Claude model in the bottom bar.')
  if(labData.busy&&!enqueue)return alert('A job is already running.')
  if(!enqueue&&!resume6&&labData.latest6&&!labData.r6.done&&!confirm('Starting a new project changes the Resume target. The previous files stay on disk. Continue?'))return
- if(labData.uncertain&&!enqueue&&!confirm('Gemini may already have processed a request. The response could not be verified. Allow a new request that may use quota again?'))return
- if(!confirm((enqueue?'Queue with '+label+' and run automatically after the current project?':resume6?'Resume with '+label+'? Saved model was '+labData.r6.model+'. Completed work will be kept.':'Create a new session with '+label+'? Older projects remain on disk.')+' Selected footage, any research samples and renders go to Gemini. If Gemini quota runs out, Salma resumes automatically when it returns. The results ZIP includes your footage proxy if supplied.'))return
+ if(labData.uncertain&&!enqueue&&!confirm('Claude may already have processed a request. The response could not be verified. Allow a new request that may use quota again?'))return
+ if(!confirm((enqueue?'Queue with '+label+' and run automatically after the current project?':resume6?'Resume with '+label+'? Saved model was '+labData.r6.model+'. Completed work will be kept.':'Create a new session with '+label+'? Older projects remain on disk.')+' Frames from the footage, any research samples and renders go to Claude. If your plan limit is reached, the job resumes after the reset. The results ZIP includes your footage proxy if supplied.'))return
  $('sixEdit').innerHTML=''
  await task(enqueue?'enqueue7':'run6',{resume6,research:$('sixRefs').checked,confirmRetry:!enqueue&&!!labData.uncertain,brief:$('sixBrief').value,path:$('sixPath').value,shape:$('sixShape').value,seconds:+$('sixSeconds').value,alpha:$('sixAlpha').checked})
 }

@@ -1,4 +1,4 @@
-"""Salma 7. Versioned React components, Remotion renderer and Gemini execution."""
+"""Salma 7. Versioned React components, Remotion renderer with Claude as the designer."""
 import json,re,os,shutil,time,subprocess,threading,html,zipfile,datetime
 from pathlib import Path
 import cv2, numpy as np
@@ -107,17 +107,12 @@ def run(engine,d):
         count=len(lab.read(saved/'sources.json',[]) or [])
         films=len(previous.get('films',[]))
         engine.meter.phase(f'Resuming · {count} studios · {films} films saved',76 if films==3 else 24 if count else None)
-    else:engine.meter.phase('Checking Gemini models',2)
-    engine.note('Refreshing Gemini models')
+    else:engine.meter.phase('Checking Claude',2)
+    engine.note('Checking Claude')
     engine.account(False)
     if not engine.live_models:raise ValueError(engine.auth)
-    automatic=d.get('model','auto')=='auto'
+    automatic=d.get('model','auto') not in cloud.MODELS
     selected=cloud.next_model(engine.live_models,set()) if automatic else d.get('model')
-    if d.get('recovery') and len(engine.live_models)>1:
-        prior=lab.read(session_dir(engine)/'session.json',{})['settings']['model']
-        if prior in engine.live_models:
-            engine.rejected.add(prior)
-            selected=cloud.next_model(engine.live_models,engine.rejected)
     engine.active_model=selected
     engine.note(('Auto selected ' if automatic else 'Using ')+selected)
     engine.require_model(selected)
@@ -255,7 +250,7 @@ def run(engine,d):
         lab.save(path,state)
         for test,order in enumerate([[0,1,2],[2,0,1]]):
             engine.meter.phase('Review '+str(test+1)+' of 2',82+test*10)
-            engine.note('Preparing Gemini review')
+            engine.note('Preparing Claude review')
             clip=folder/f'review-{n}-{test}.mp4'
             candidates=[('C'+str(j+1),folder/state['films'][i]['dir']/'film.mp4') for j,i in enumerate(order)]
             if direct:
@@ -275,7 +270,7 @@ def run(engine,d):
             for i,f in enumerate(state['films']):
                 f['reason']=' | '.join(issues[i])
                 if direct and issues[i]:f['status']='Needs review'
-                if not issues[i] and len(f['reviews'])==2:f['status']='Compare with original' if direct else 'Two Gemini reviews agree • inspect playback'
+                if not issues[i] and len(f['reviews'])==2:f['status']='Compare with original' if direct else 'Two Claude reviews agree • inspect playback'
             lab.save(path,state);report(engine,folder,state,bank)
             if failed and n==0 and test==0:
                 projects={str(i+1):dict(source=lab.read(folder/state['films'][i]['dir']/'design.json',{}),review=state['films'][i]['reviews'],issues=issues[i]) for i in failed}

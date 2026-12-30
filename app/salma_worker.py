@@ -10,6 +10,7 @@ class Worker(lab.Lab):
         self.ledger=self.home/'jobs7.json'
         self.jobs7=lab.read(self.ledger,dict(current=None,queue=[],paused=False))
         self.uncertain=not requests7.recover(self.home)
+        if self.migrated and (self.jobs7['current'] or self.jobs7['queue'] or (self.home/'research-active.json').exists()):self.jobs7.update(current=None,paused=True)
         self.frozen=False
         self.retry=None
         active=self.jobs7['current']
@@ -23,7 +24,7 @@ class Worker(lab.Lab):
             old=lab.read(self.home/'research-active.json',{})
             if old.get('session')==self.db.get('latest6'):
                 self.retry=dict(args=dict(model=old.get('model','auto'),resume6=True))
-        if self.uncertain:self.status='Gemini response unconfirmed • choose Resume to review retry'
+        if self.uncertain:self.status='Claude reply unconfirmed • choose Resume to review retry'
         elif self.jobs7['paused']:self.status='Paused • resume the saved job or start a new one'
         self.commit()
     def commit(self):save(self.ledger,self.jobs7)
@@ -50,13 +51,13 @@ class Worker(lab.Lab):
                 self.jobs7['queue']=[];self.commit();return {}
             if op=='stop':
                 self.retry=None;self.jobs7.update(paused=True,current=None);self.commit()
-            if op in ('direct8','run6','resume','canvas','assess','remix','direct','review','reference','custom','example') and self.uncertain:
+            if op in ('edit81','direct8','run6','resume','canvas','assess','remix','direct','review','reference','custom','example') and self.uncertain:
                 if self.busy:raise ValueError('Wait for the current job.')
-                if not d.pop('confirmRetry',False):raise ValueError('Confirm a possible duplicate Gemini request before continuing.')
+                if not d.pop('confirmRetry',False):raise ValueError('Confirm a possible duplicate Claude request before continuing.')
                 if not requests7.recover(self.home):
                     (self.home/'turn7.json').replace(self.home/'unconfirmed7.json')
                 self.uncertain=False
-            if op in ('direct8','run6'):
+            if op in ('edit81','direct8','run6'):
                 if self.busy or self.checking or self.db.get('pendingQuota'):raise ValueError('Wait for the current job or account check.')
                 if d.get('queuedStamp') and Path(d['path'].strip().strip('"')).stat().st_mtime_ns!=d['queuedStamp']:
                     raise ValueError('Queued footage changed. Review the source before submitting again.')
@@ -66,7 +67,7 @@ class Worker(lab.Lab):
             return super().submit(op,d)
     def settle(self,op):
         self.uncertain=(self.home/'turn7.json').exists()
-        if op in ('direct8','run6'):
+        if op in ('edit81','direct8','run6'):
             self.jobs7.update(current=None,paused=not (self.status.startswith('Finished') or self.db.get('pendingQuota')))
             self.commit()
     def advance(self):

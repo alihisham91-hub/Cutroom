@@ -1,4 +1,4 @@
-"""On-device tests use a fresh temporary workspace and no Gemini calls."""
+"""On-device tests use a fresh temporary workspace and no Claude calls."""
 import os,sys,tempfile,threading,traceback,time,json,statistics,shutil,http.client,subprocess
 from pathlib import Path
 from service import Service

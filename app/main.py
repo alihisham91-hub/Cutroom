@@ -351,7 +351,7 @@ class Handler(BaseHTTPRequestHandler):
                         self.wfile.write(chunk);left-=len(chunk)
             except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):pass
             return
-        if self.path in ['/','/updates7.js','/director8.js','/director8.css','/lab.js','/lab.css','/crew.js','/ui.js','/player.js','/player.css','/style.css']:
+        if self.path in ['/','/updates7.js','/director8.js','/director8.css','/explainer.js','/explainer.css','/lab.js','/lab.css','/crew.js','/ui.js','/player.js','/player.css','/style.css']:
             return self.reply((ROOT/(self.path[1:] or 'index.html')).read_bytes(),'text/html; charset=utf-8' if self.path=='/' else 'text/css' if self.path.endswith('css') else 'text/javascript; charset=utf-8')
         if re.fullmatch('/'+token+r'/\d+\.jpg',self.path):
             p=Path(state['out'])/self.path.split('/')[-1]
@@ -367,6 +367,9 @@ class Handler(BaseHTTPRequestHandler):
             if op=='director8':
                 import director8
                 result=director8.action(studio.home,d)
+            elif op=='explainer':
+                import explainer
+                with lock:result=explainer.action(studio.home,d,link)
             elif op=='salma' and d.get('action') in ('state','pulse7'):
                 global lastUI
                 lastUI=time.time()

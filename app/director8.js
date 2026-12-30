@@ -112,11 +112,11 @@ const director=(()=>{
     history();r.keys=res.keys;r.ease='linear';controls();render();notify(res.lost?'Track lost. Review the final key.':'Tracked '+r.keys.length+' points. Review drift.')
    })
   }
-  put('out8','<h3>Finish</h3><button id=audit8>Check bounds</button><button id=proof8>Gemini critique</button><button id=ae8>Open in AE</button><button id=export8>Adobe files ↗</button><p>Run Build.jsx in After Effects for native layers and MOGRT export. Import the template above plate.mp4 in Premiere. SRT contains caption layers.</p>')
+  put('out8','<h3>Finish</h3><button id=audit8>Check bounds</button><button id=proof8>Claude critique</button><button id=ae8>Open in AE</button><button id=export8>Adobe files ↗</button><p>Run Build.jsx in After Effects for native layers and MOGRT export. Import the template above plate.mp4 in Premiere. SRT contains caption layers.</p>')
   $('audit8').onclick=audit;$('proof8').onclick=safe(proof)
   for(let op of ['ae','export'])$(op+'8').onclick=safe(async()=>{
    await save();if(!audit())throw Error('Move clipped text inside the frame before export.')
-   if(idea().review?.verdict!=='pass'&&!confirm('This draft has no passing Gemini critique. Export editable working files?'))return
+   if(idea().review?.verdict!=='pass'&&!confirm('This draft has no passing Claude critique. Export editable working files?'))return
    notify((await api(op)).path)
   })
  }
@@ -153,7 +153,7 @@ const director=(()=>{
   if(!p.uid)return
   let item=idea(),review=item.review
   put('stage8','<div class=line>'+p.ideas.map((x,k)=>'<button class="'+(k===i?'sel':'')+'" data-choice="'+k+'">'+esc(x.name)+'</button>').join('')+'</div><div class=viewer8><video id=movie8 preload=auto playsinline></video><canvas id=ink8></canvas></div><input id=seek8 type=range min=0 max="'+p.duration+'" step=".001"><div class=line><button id=play8>Play / pause</button><span id=tc8></span><button id=before8>Original</button><label><input type=checkbox id=guide8> Guides</label><button class=mint id=animate8>'+(p.animated?'Revise motion':'Animate this frame')+'</button></div>')
-  put('read8','<h3>'+esc(p.source)+' · '+p.w+' × '+p.h+'</h3><div class=eyebrow>'+esc(review?'Gemini • '+review.verdict+' · '+review.rate+' fps proof':'Draft • unreviewed')+'</div><p>'+esc(item.reason)+'</p>'+(review?'<p>'+esc(review.notes)+'</p>':'')+'<details><summary>Editorial assessment</summary><p>'+esc(p.analysis)+'</p></details>')
+  put('read8','<h3>'+esc(p.source)+' · '+p.w+' × '+p.h+'</h3><div class=eyebrow>'+esc(review?'Claude • '+review.verdict+' · '+review.rate+' fps proof':'Draft • unreviewed')+'</div><p>'+esc(item.reason)+'</p>'+(review?'<p>'+esc(review.notes)+'</p>':'')+'<details><summary>Editorial assessment</summary><p>'+esc(p.analysis)+'</p></details>')
   for(const el of $('stage8').querySelectorAll('[data-choice]'))el.onclick=safe(async()=>{await save();i=+el.dataset.choice;j=0;undo=[];stage()})
   let v=video(),c=$('ink8');before=false;c.width=p.w;c.height=p.h
   v.src='/'+key+'/director8/'+p.uid+'/plate.mp4'
@@ -203,10 +203,10 @@ const director=(()=>{
   <label>Brief<textarea id=brief8 dir=auto placeholder="Audience, goal, constraints"></textarea></label>
   <label>Approved copy or timed transcript<textarea id=copy8 dir=auto></textarea></label>
   <label>Optional craft reference · first 12s<input id=reference8 placeholder="Local video path"></label>
-  <p>Gemini receives a clip with sound, notes and any reference. The first assessment uses only the source, brief and copy.</p>
+  <p>Claude receives frames from the clip, speech timed on this computer, notes and any reference. It cannot hear music or tone of voice. The first assessment uses only the source, brief and copy.</p>
   <button class=mint id=start8>Study and design</button><button id=retry8>Resume last request</button><p id=account6></p><button id=login6 onclick="account6('login6')">Sign in</button><button id=status6 onclick="account6('status6')">Check account</button></div>
   <div class=stage8 id=stage8><div style="margin:auto 12%"><div class=eyebrow>02 / Screening</div><h1>Start with the footage</h1><p>Inspect the shot, compare directions in frame, then animate the strongest idea. Leave the canvas clean when the image says enough.</p></div></div>
-  <div class=col id=ins8><div class=eyebrow>03 / Finish</div><h3>Review in motion</h3><p>Drag a selected layer, refine type and keyframes, and ask Gemini to critique the composite before Adobe handoff.</p></div>`)
+  <div class=col id=ins8><div class=eyebrow>03 / Finish</div><h3>Review in motion</h3><p>Drag a selected layer, refine type and keyframes, and ask Claude to critique the composite before Adobe handoff.</p></div>`)
   for(let k of ['path','offset','seconds','brief','copy','reference']){
    const el=$(k+'8');el.value=inputs[k]??el.value;el.oninput=()=>inputs[k]=el.value;el.oninput()
   }

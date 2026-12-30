@@ -1,4 +1,4 @@
-"""Run in the installed Studio folder with Python and ffmpeg. No Gemini quota used."""
+"""Run in the installed Studio folder with Python and ffmpeg. No Claude allowance used."""
 from pathlib import Path
 import base64,sys,tempfile,threading,unittest.mock as mock,math,os
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))

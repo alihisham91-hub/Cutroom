@@ -97,30 +97,22 @@ class Lab:
         self.db=read(self.home/'studio.json',dict(notes=[],research=[],jobs=[],watch=[],auto=False))
         self.stop=threading.Event();self.busy=False;self.status='Ready';self.guard=threading.RLock()
         self.log=read(self.home/'activity.json',[])
-        self.migration_pending=True
-        self.previous_failure=next((line for line in self.log if 'Paused • ' in line and 'daily cap' not in line.lower() and re.search('agy|CLI|Gemini|model',line,re.I)), '')
-        self.previous_failure=self.db.get('agyFailure6',self.previous_failure)
-        if self.db.get('latest6') and 'wait6' not in self.db and not self.db.get('quotaMigrated'):
-            for line in self.log:
-                if 'Paused • Local daily cap reached' in line:
-                    if next((x for x in self.log[self.log.index(line):] if 'Running • ' in x),'').endswith('Running • run6'):
-                        self.db['wait6']=self.db['latest6']
-                        self.persist()
-                    break
-                if 'Running • run6' in line or 'Stopped' in line or 'Finished • run6' in line:break
+        self.previous_failure=self.db.get('claudeFailure','')
         for old in ('cap','extra6','usage'):self.db.pop(old,None)
-        self.quota={}
+        self.quota={k:v for k,v in (self.db.get('claudeQuota') or {}).items() if k in ('five','week') and isinstance(v,dict) and 'left' in v}
         self.polling=False
         self.ready_ticket=None
         self.next_poll=0
-        self.wait_reason='Checking Gemini quota'
-        self.db['quotaMigrated']=True
-        previous=self.db.pop('wait6',None)
-        if previous and previous==self.db.get('latest6'):
-            self.db['pendingQuota']=dict(op='run6',args=dict(resume6=True,model='auto'),session=previous)
+        self.wait_reason='Claude plan limit reached'
+        self.migrated=self.db.get('brain')!='claude'
+        if self.migrated:
+            # Work that was waiting for the previous provider stays saved. It must not start on Claude by itself.
+            self.db['brain']='claude'
+            for old in ('pendingQuota','quotaMigrated','agyFailure6','autoAttempt6','wait6'):self.db.pop(old,None)
+            if (self.home/'turn7.json').exists():(self.home/'turn7.json').replace(self.home/'unconfirmed7.json')
         self.persist()
-        self.tools={n:shutil.which(n) is not None for n in ['ffmpeg','ffprobe','tesseract','agy']}
-        self.tools['agy']=bool(cloud.agy_path())
+        self.tools={n:shutil.which(n) is not None for n in ['ffmpeg','ffprobe','tesseract']}
+        self.tools['claude']=bool(cloud.claude_path())
         self.history=read(self.home/'timings.json',{})
         self.meter=None
         self.live_models=[]
@@ -140,25 +132,16 @@ class Lab:
         self.status=s;self.log=([time.strftime('%d %b  %H:%M  ')+s]+self.log)[:80];save(self.home/'activity.json',self.log)
     def require_model(self,model):
         if not model or model not in self.live_models:
-            raise ValueError((str(model or 'No model')[:100])+' is not in the current Gemini list. Refresh models, select a listed ID and retry.')
+            raise ValueError((str(model or 'No model')[:100])+' is not available. Choose a Claude model and retry.')
     def account(self,login):
         try:
             self.auth=cloud.account(login)
-            try:
-                cloud.cli_guard()
-                self.auth+=' • Loading Gemini models…'
-                self.live_models=cloud.ranked(cloud.discover())
-                if not self.live_models:raise ValueError('No compatible Gemini models listed.')
-                if not self.busy and not self.polling and not self.db.get('pendingQuota'):
-                    try:self.refresh_quota()
-                    except (ValueError,OSError):self.quota={}
-                self.auth='Signed in • '+str(len(self.live_models))+' Gemini models listed'
-            except ValueError as err:self.live_models=[];self.auth='Signed in • '+str(err)
+            self.live_models=cloud.ranked(cloud.discover())
         except (OSError,ValueError) as err:self.live_models=[];self.auth=str(err)
         finally:self.checking=False
-    def refresh_quota(self):
-        self.quota=cloud.allowances(cloud.check_usage())
-        return self.quota
+    def reading(self,info):
+        self.quota=cloud.allowances(info,self.quota)
+        self.db['claudeQuota']=self.quota;self.persist()
     def defer(self,op,d,message):
         args={k:v for k,v in d.items() if k!='bridge'}
         if op=='run6':args=dict(resume6=True,model=d.get('model','auto'))
@@ -171,86 +154,63 @@ class Lab:
         self.next_poll=cloud.next_check(self.quota,time.time())
         self.persist()
     def poll_quota(self,ticket):
-        try:
-            if not self.live_models:self.live_models=cloud.ranked(cloud.discover())
-            rows=self.refresh_quota()
-            reason='Gemini quota exhausted' if any(x['left']==0 for x in rows.values()) else 'Waiting for both Gemini allowances'
-            ready=cloud.available(rows) and bool(self.live_models)
-            if not self.live_models:reason='Waiting for Gemini models'
-        except (OSError,ValueError) as err:
-            rows={};ready=False;reason='Quota check failed • '+str(err)[:180]
+        ready=cloud.available(self.quota,time.time());reason='Claude plan limit reached'
+        if ready and not self.live_models:
+            try:cloud.account();self.live_models=cloud.ranked(cloud.discover())
+            except (OSError,ValueError) as err:ready=False;reason=str(err)[:180]
         with self.guard:
             self.polling=False
             if self.db.get('pendingQuota') is not ticket:return
-            self.next_poll=cloud.next_check(rows,time.time())
+            self.next_poll=cloud.next_check(self.quota,time.time())
             self.wait_reason=reason
             if ready:self.ready_ticket=ticket
     def snapshot(self):
         import remotion6
         return dict(self.db,quota=self.quota,waiting=bool(self.db.get("pendingQuota")),pendingQuota=None,nextPoll=self.next_poll,waitReason=self.wait_reason,polling=self.polling,previousFailure=self.previous_failure,activeModel=self.active_model if self.busy else None,account=self.auth,checking=self.checking,meter=self.meter.view() if self.meter else None,r6=remotion6.public(self),directory=references.DIRECTORY,busy=self.busy,status=self.status,log=self.log,tools=self.tools,models=self.live_models)
-    def recoverable(self):
-        # Migrate a 6.1 model pause once. Ignore later connection checks.
-        if not self.db.get('latest6') or self.db.get('autoAttempt6')==self.db['latest6']:return False
-        import remotion6
-        folder=remotion6.session_dir(self)
-        state=read(folder/'session.json',{})
-        if not state.get('settings') or state.get('done'):return False
-        for index,line in enumerate(self.log):
-            if 'Running • run6' not in line:continue
-            block=self.log[:index]
-            if any('Pinned Gemini' in x for x in block):return False
-            pauses=[x for x in block if 'Paused • ' in x]
-            if any('Stopped' in x or 'Finished • run6' in x for x in block):return False
-            return any(re.search('select an available Gemini model|Model rejected|Select a currently available Gemini model|not in the current Gemini list',x,re.I) for x in pauses)
-        return False
-    def ai(self,model,prompt,path):
-        if model!='auto':return self.attempt(model,prompt,path)
+    def ai(self,model,prompt,path,media=None):
+        if model not in cloud.MODELS:model='auto'   # older jobs saved another provider's model
+        if model!='auto':return self.attempt(model,prompt,path,media)
         while True:
             pick=self.active_model or cloud.next_model(self.live_models,self.rejected)
-            if not pick:raise ValueError('No remaining compatible Gemini model. Check the account model list.')
+            if not pick:raise ValueError('No Claude model is available. Check the account.')
             self.active_model=pick
-            try:return self.attempt(pick,prompt,path)
+            try:return self.attempt(pick,prompt,path,media)
             except cloud.ModelRejected:
                 self.rejected.add(pick)
                 self.active_model=None
-                if len(self.rejected)>=3:raise ValueError('Three Gemini models rejected. Automatic retries stopped.') from None
                 if self.stop.is_set():raise ValueError('Stopped')
-                self.note(pick+' unavailable • refreshing Gemini list')
-                self.live_models=cloud.ranked(cloud.discover())
                 self.active_model=cloud.next_model(self.live_models,self.rejected)
                 if self.active_model:self.note('Continuing with '+self.active_model)
-    def attempt(self,model,prompt,path):
+    def speech(self,path):
+        """Claude cannot hear, so speech is timed here first. Returns words, or the reason there are none."""
+        if not timeline.probe(path)['ch']:return 'The clip has no audio.'
+        import eyes
+        self.note('Timing speech on this computer')
+        try:found=eyes.words(path,self.home,progress=self.meter.render if self.meter else None)
+        except ImportError:return 'Not transcribed. The speech engine is not installed, so do not guess dialogue.'
+        except ValueError as err:
+            if self.stop.is_set():raise
+            return 'Not transcribed. '+str(err)[:200]+' Do not guess dialogue.'
+        return found or 'No speech was recognized. There may be music or room sound.'
+    def attempt(self,model,prompt,path,media=None):
+        import eyes,requests7
         self.require_model(model)
         if self.stop.is_set():raise ValueError('Stopped')
-        if timeline.probe(path)['seconds']>120:raise ValueError('Choose a clip of 120 seconds or less for Gemini')
-        rate='12' if 'Remotion6' in path.parts or getattr(self,'turn_stage','') in ('editor8','director8') else '8'
-        clip=timeline.run('ffmpeg','-v','error','-i',str(path),*(['-c:a','aac','-ac','1','-b:a','64k'] if getattr(self,'turn_stage','') in ('editor8','director8') else ['-an']),'-vf',f'fps={rate},scale=720:720:force_original_aspect_ratio=decrease:force_divisible_by=2','-c:v','libx264','-crf','24','-movflags','frag_keyframe+empty_moov','-f','mp4','-')
-        file=self.home/('ai-' +sha(model.encode()+prompt.encode()+clip)+'.json')
+        stage=getattr(self,'turn_stage','studio')
+        if media is None:media=eyes.show(path,self.speech(path) if stage in ('editor8','director8') else None)
+        file=self.home/('ai-'+sha(model.encode()+prompt.encode()+json.dumps(media).encode())+'.json')
         if file.exists():return read(file,{})
-        self.note('Checking Gemini quota')
-        try:rows=self.refresh_quota()
-        except (OSError,ValueError) as err:
-            if str(err).startswith(('Blocked','Missing or unreadable','Select subscription','Use a personal')):raise
-            self.quota={}
-            raise cloud.QuotaWait('Cannot verify Gemini quota • '+str(err)[:160]) from err
-        if not cloud.available(rows):
-            raise cloud.QuotaWait('Gemini quota exhausted' if any(v['left']==0 for v in rows.values()) else 'Waiting for both Gemini allowances')
+        if not cloud.available(self.quota,time.time()):raise cloud.QuotaWait('Claude plan limit reached')
         if self.stop.is_set():raise ValueError('Stopped')
-        self.note(model+' • Gemini request')
-        import requests7
+        self.note('Claude is working')
         def waiting(elapsed,quiet,size):
-            detail=f'last output {quiet}s ago' if size else 'waiting for first output'
-            self.status=f'{model} • Gemini request {elapsed//60}m {elapsed%60}s • {detail}'
-        try:obj=requests7.invoke(self.home,file,model,prompt,clip,getattr(self,'turn_stage','studio'),getattr(self,'turn_session',None),progress=waiting)
-        except cloud.QuotaWait:
-            try:self.refresh_quota()
-            except (ValueError,OSError):self.quota={}
-            raise
+            self.status=f'Claude is working • {elapsed//60}m {elapsed%60}s'
+        try:return requests7.invoke(self.home,file,model,prompt,media,stage,getattr(self,'turn_session',None),progress=waiting,quota=self.reading)
+        except cloud.QuotaWait:raise
         except Exception as exc:
-            self.previous_failure=time.strftime('%d %b  %H:%M  ')+model+' • '+str(exc)[:280]
-            self.db['agyFailure6']=self.previous_failure;self.persist()
+            self.previous_failure=time.strftime('%d %b  %H:%M  ')+str(exc)[:280]
+            self.db['claudeFailure']=self.previous_failure;self.persist()
             raise
-        return obj
     def submit(self,op,d):
         with self.guard:
             if op=='state':return self.snapshot()
@@ -263,7 +223,7 @@ class Lab:
                 (self.home/'research-active.json').unlink(missing_ok=True)
                 if self.db.pop('pendingQuota',None):self.status='Automatic resume cancelled'
                 self.ready_ticket=None;self.persist()
-                self.migration_pending=False;self.stop.set();return {}
+                self.stop.set();return {}
             if op in ('folder','ae','send'):
                 folder=self.location(d['id']) if not d.get('version') else __import__('remotion6').version(self,d['version'])
                 if op=='folder':os.startfile(folder)
@@ -284,7 +244,7 @@ class Lab:
             if op in ('login6','status6'):
                 if self.checking:return {}
                 self.checking=True
-                self.auth='Finish Google sign-in in the browser and terminal…' if op=='login6' else 'Checking sign-in…'
+                self.auth='Finish signing in to Claude in the browser and terminal…' if op=='login6' else 'Checking sign-in…'
                 threading.Thread(target=self.account,args=(op=='login6',),daemon=True).start()
                 return {}
             if self.checking and op in ('run6','check6'):raise ValueError('Finish the account check before continuing.')
@@ -293,8 +253,7 @@ class Lab:
             if op=='note':
                 self.db['notes'].insert(0,d['note'][:1500]);self.persist();return {}
             if self.db.get('pendingQuota') and op not in ('check6','daily','browse','catalog','portfolio','quick','analyze','edit6'):
-                raise ValueError('A job is waiting for Gemini. Cancel automatic resume before replacing it.')
-            if op in ('direct8','run6'):self.migration_pending=False
+                raise ValueError('A job is waiting for Claude. Cancel automatic resume before replacing it.')
             self.rejected=set()
             self.active_model=None
             self.meter=Meter(op,d,self.history)
@@ -310,24 +269,17 @@ class Lab:
             if self.busy or self.checking:return
             ticket=self.db.get('pendingQuota')
             if ticket:
-                self.migration_pending=False
                 if self.ready_ticket is ticket:
                     import remotion6
                     op=ticket['op']
                     self.db.pop('pendingQuota');self.ready_ticket=None;self.persist()
                     if op=='run6' and (ticket['session']!=self.db.get('latest6') or remotion6.public(self).get('done')):return
-                    if op in ('direct8','run6','resume','direct','review','reference','custom','example'):
+                    if op in ('edit81','direct8','run6','resume','direct','review','reference','custom','example'):
                         self.submit(op,ticket['args'])
                 elif not self.polling and time.time()>=self.next_poll:
                     self.polling=True
                     threading.Thread(target=self.poll_quota,args=(ticket,),daemon=True).start()
                 return
-            if not self.live_models or not self.migration_pending:return
-            self.migration_pending=False
-            if not self.recoverable():return
-            self.db['autoAttempt6']=self.db['latest6']
-            self.persist()
-            self.submit('run6',dict(model='auto',resume6=True,recovery=True))
     def tick(self):
         if not self.db.get('pendingQuota') and self.db['auto'] and self.db['watch'] and not self.busy and self.db.get('last')!=today():
             self.submit('daily',{})
@@ -336,10 +288,12 @@ class Lab:
         self.turn_session=None;self.turn_stage='studio'
         timeline.job_context.stop=self.stop
         try:
-            self.note('Running • '+op)
-            if op=='run6' and d.get('model')!='auto':self.note('Pinned Gemini')
-            if d.get('recovery'):self.note('Automatically resuming saved films')
-            if op=='direct8':
+            self.note('Running • '+('Explainer' if op=='edit81' else op))
+            if op=='edit81':
+                import explainer
+                self.turn_stage='edit81'
+                explainer.run(self,d)
+            elif op=='direct8':
                 import director8
                 self.turn_stage='director8'
                 director8.run(self,d)
@@ -359,7 +313,7 @@ class Lab:
                 (self.home/'Weekly.md').write_text('# Seven days of research\n\n'+'\n'.join(x['date']+' • '+x['title']+' • '+x['url']+' • '+str(len(x['samples']))+' frames' for x in self.db['research'] if x['date']>=week),encoding='utf8')
             else:self.produce(op,d)
             ok=not self.stop.is_set()
-            if op!='check6':self.note('Stopped' if self.stop.is_set() else 'Finished • '+op)
+            if op!='check6':self.note('Stopped' if self.stop.is_set() else 'Finished • '+('Explainer' if op=='edit81' else op))
         except Exception as e:
             if isinstance(e,cloud.QuotaWait):
                 with self.guard:
@@ -388,14 +342,12 @@ class Lab:
             import remotion6
             if op=='edit6':return remotion6.edit(self,d)
             if op=='check6':
-                self.note('Checking Google sign-in')
+                self.note('Checking Claude sign-in')
                 self.account(False)
                 if not self.live_models:raise ValueError(self.auth)
                 self.note('Testing Remotion')
                 remotion6.command(self.home,'doctor',self,240)
-                cloud.cli_guard()
-                usage=cloud.check_usage();self.quota=cloud.allowances(usage)
-                self.note('Gemini usage • '+usage[:320]);return
+                self.note('Connections work • '+self.auth);return
             return remotion6.run(self,d)
         if op=='resume':
             state=self.db.get('checkpoint')
@@ -541,7 +493,7 @@ class Lab:
                 result=self.ai(d['model'],critique,pair(out/'film.mp4',ref,dur))
                 scores=result.get('scores',{})
                 passed=result.get('pass') is True and all(isinstance(scores.get(k),int) and 9<=scores[k]<=10 for k in ['composition','motion','typography','lighting','finish'])
-                verdict='Gemini review passed' if passed else 'Draft • revision needed'
+                verdict='Claude review passed' if passed else 'Draft • revision needed'
                 if selected and passed:verdict='Sample review only • verify timing'
                 self.db['review']=dict(id=out.name,verdict=verdict,sources=[item['url'] for item in selected],scores=scores,critique=result.get('critique',''),reference=ref.name if ref else None)
                 for job in self.db['jobs']:

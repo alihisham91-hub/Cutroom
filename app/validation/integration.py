@@ -11,13 +11,13 @@ with tempfile.TemporaryDirectory() as tmp:
  print(x.db['analysis'],flush=True)
  assert x.db['analysis']['flow']['intervals']>0
  import requests7
- model='gemini-test';x.live_models=[model]
- cloud.check_usage=lambda:'Gemini Models Weekly Limit Remaining 80%\nGemini Models Five Hour Limit Remaining 0%'
+ model='claude-opus';x.live_models=[model];x.speech=lambda p:None
+ x.quota=dict(five=dict(left=0,reset=time.time()+600))
  try:x.ai(model,'quota test',lab.ROOT/'demo.mkv');raise AssertionError()
  except cloud.QuotaWait:pass
- cloud.check_usage=lambda:'Gemini Models Weekly Limit Remaining 80%\nGemini Models Five Hour Limit Remaining 1%'
+ x.quota=dict(five=dict(left=1,reset=time.time()+600))
  calls=[]
- def fake(home,cache,*args):
+ def fake(home,cache,*args,**named):
     calls.append(cache);lab.save(cache,{'ok':True});return {'ok':True}
  requests7.invoke=fake
  for _ in range(2):assert x.ai(model,'cache test',lab.ROOT/'demo.mkv')['ok']

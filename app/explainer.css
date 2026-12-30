@@ -1,0 +1,24 @@
+#lab .body:has(#d81){grid-template-columns:minmax(270px,25%) minmax(360px,1fr) minmax(270px,26%)}
+#lab #d81,#lab #side81{padding:18px}
+#lab #d81 h1{font-size:25px}
+#lab #d81 label,#lab #side81 label{display:block;color:#b2bebc;font-size:12px;margin-top:8px}
+#lab #d81 .tick81,#lab #side81 .tick81{display:flex;gap:8px;align-items:center}
+#lab .tick81 input{width:auto;margin:0}
+#lab #msg81{color:#89e5cc;white-space:pre-wrap;overflow-wrap:anywhere}
+#lab .mid81{grid-column:auto;overflow:auto;padding:22px}
+#lab .mid81 h1{overflow-wrap:anywhere}
+#lab .row81{display:grid;grid-template-columns:20px 76px minmax(0,1fr);gap:8px;align-items:center;margin:3px 0}
+#lab .row81 input{margin:0;width:100%}
+#lab .row81 small{color:#93a09e;font-variant-numeric:tabular-nums}
+#lab .cut81 input:last-child{opacity:.45;text-decoration:line-through}
+#lab .card81{border:1px solid #2b3533;border-radius:8px;padding:12px;margin:10px 0}
+#lab .big81{font-size:16px}
+#lab .warn81{color:#ffcd91;border-left:2px solid #ffcd91;padding:4px 12px;margin:12px 0}
+#lab .warn81 div{margin-top:4px;color:#e9dccb}
+#lab .colors81{display:grid;align-items:end;grid-template-columns:repeat(5,1fr);gap:8px}
+#lab .colors81 input{height:32px;padding:3px}
+#lab #new81 textarea{min-height:0;height:58px;resize:vertical}
+#lab #new81 .line select{flex:1;min-width:0;width:auto}
+#lab #new81 .line button{white-space:nowrap;padding:8px 10px}
+#lab #d81 .tick81{margin-top:5px}
+#lab #lsTabs button{padding:8px 10px}

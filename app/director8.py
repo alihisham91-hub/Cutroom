@@ -1,4 +1,4 @@
-"""Director. Gemini owns the shot decisions. Scene data never runs as code."""
+"""Director. Claude owns the shot decisions. Scene data never runs as code."""
 import base64, json, math, os, re, secrets, threading
 from pathlib import Path
 import timeline
@@ -120,7 +120,7 @@ def run(e,d):
         prompt="""Watch and listen first. Identify shot boundaries, protected subjects, speech vs room tone vs music and the viewer's takeaway per beat. If audio is inaccessible say so and never guess dialogue. Choose the editorial approach freely, including a music-only plan with no overlays if warranted. Propose three distinct representative style frames before animation, each with a meaningful time at which all its design layers are visible. Return {"analysis":"evidence, timestamped transcript if audible, edit and sound plan, uncertainties","ideas":[{"name":"...","reason":"...","at":1,"layers":[]}]}. """
     if not e.live_models:e.account(False)
     if not e.live_models:raise ValueError(e.auth)
-    e.meter.phase('Gemini • choreography' if d.get('parent') else 'Gemini • editorial study',28)
+    e.meter.phase('Claude • choreography' if d.get('parent') else 'Claude • editorial study',28)
     context={k:p[k] for k in ('w','h','duration','audio','brief','copy')}
     context['notes']=e.db.get('notes',[])[:8]
     model=d.get('model','auto')
@@ -142,7 +142,7 @@ def run(e,d):
         p['analysis']+='\nReference • '+p['craft']
     context['optional craft observations']=p.get('craft','')
     e.turn_stage='director8'
-    e.meter.phase('Gemini • choreography' if d.get('parent') else 'Gemini • style frames',54)
+    e.meter.phase('Claude • choreography' if d.get('parent') else 'Claude • style frames',54)
     reply=e.ai(model,prompt+CRAFT+SPEC+json.dumps(context,ensure_ascii=False),plate)
     if e.stop.is_set():return
     e.meter.phase('Validate editable layers',90)
@@ -249,7 +249,7 @@ def check(e,d,root):
         (batch/'temp.mp4').replace(movie)
         for f in batch.glob('*.png'):f.unlink()
     if not e.live_models:e.account(False)
-    e.meter.phase('Gemini • critique composite',55)
+    e.meter.phase('Claude • critique composite',55)
     result=e.ai(d.get('model','auto'),"""Review this actual composite as a demanding senior motion designer on a phone. Report only observable issues with timecodes. Check subject occlusion, safe area, craft and originality of illustration, typography (including joined Arabic and hierarchy), contrast, speech sync, data accuracy, restraint, easing and visual continuity. Flag generic, irrelevant or template-like decoration. This is sampled footage, state limitations. Give actionable changes and what should stay, including timestamped evidence like 1.5s. Explain whether each addition beats a clean shot. Return {"verdict":"revise" or "pass","notes":"timecoded critique"}. Brief and approved copy: """+json.dumps([p['brief'],p['copy']],ensure_ascii=False),movie)
     with lock:
         if read(file)['rev']!=p['rev']:raise ValueError('Review superseded by newer edits')

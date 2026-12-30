@@ -2,10 +2,24 @@
 
 This branch distributes application updates for an existing Studio 7 installation. The main branch serves the older Cutroom 3 client.
 
+## Claude makes the edit
+Studio 8.1 replaces the previous AI provider with Claude. Requests go through the official Claude Code program with your own Claude plan. API keys in the environment are ignored, so nothing is billed per request. Install Claude Code on the PC, open Studio and choose **Sign in to Claude**. Studio shares your plan's five-hour and weekly limits. When a limit is reached, the job waits and resumes after the reset.
+
+Claude receives still frames labelled with their time, and a transcript timed on your PC by the local Whisper model in `Cutroom-Models/whisper`. It does not hear the audio or see movement between frames. The video file is not uploaded.
+
+## Explainer
+For one person talking to camera in vertical video. Add up to 12 clips and choose a client. Claude removes false starts, repeats and filler, corrects misheard words and designs the graphics. Each finished clip has a folder in Salma5/Explainer with:
+
+- Cut.xml, the Premiere sequence with a marker for every graphic
+- Graphics.jsx, the native After Effects graphics
+- Captions.srt
+
+Review the transcript, the wording and Claude's list of things to check. Change anything, then choose **Rebuild files**. Rebuilding does not use Claude. Client profiles hold colors, fonts, corrections and notes. Profiles from Cutroom 3 are copied on first use. Install the client's fonts before opening the After Effects script.
+
 ## Director
 From Studio 7.2, install the 7.3 bridge first. Fully quit and restart before checking again for 8.0. Do not overwrite your Windows installation with a GitHub source ZIP.
 
-Director sends a proxy with sound to your selected Gemini CLI model. Supply approved copy and check all transcription. The first pass sees only the footage, brief and copy. Optional reference video gets a separate silent study of the first 12 seconds. The designer receives written observations. Review style frames at source aspect, animate a selection, edit individual layers, compare with the original and check text bounds. Source is conformed to 30 fps and a 1920 pixel long edge for design. Keep your original media.
+Director gives Claude frames from the clip and its transcript. Supply approved copy and check all transcription. The first pass sees only the footage, brief and copy. Optional reference video gets a separate silent study of the first 12 seconds. The designer receives written observations. Review style frames at source aspect, animate a selection, edit individual layers, compare with the original and check text bounds. Source is conformed to 30 fps and a 1920 pixel long edge for design. Keep your original media.
 
 Save before changing sessions. Point tracking follows a high-contrast detail for up to 15 seconds and can drift. Critique reviews a sampled composite. It is advisory. Check every factual claim, word, face, gesture and transition yourself. Revise creates a new project. Proof files and revisions remain in the Director8 project directory.
 
