@@ -24,7 +24,7 @@ def scan(folder):
             m=probe(p);m['name']=str(p.relative_to(folder));m['id']=len(media)
             media.append(m)
         except (ValueError,KeyError,ZeroDivisionError,StopIteration) as e:issues.append(p.name+' — '+(str(e) or 'No usable footage'))
-    state.update(social=None,logIssues=[],suggestion=None,plan=None,_runs=[],runs=[],active=None,shoot=str(folder),mix=None,production=None,media=media,issues=issues,rows=[],status=f'{len(media)} sources ready · {len(issues)} skipped')
+    state.update(explainer=None,social=None,logIssues=[],suggestion=None,plan=None,_runs=[],runs=[],active=None,shoot=str(folder),mix=None,production=None,media=media,issues=issues,rows=[],status=f'{len(media)} sources ready · {len(issues)} skipped')
 
 def proxy(m,a,d):
     w,h=preview_size(m)
@@ -302,6 +302,20 @@ def work(job,request='auto'):
             state.pop('_started',None)
             state['busy']=False;lock.release()
 
+def explain_listen(data):
+    planner=None
+    if data.get('plan'):
+        if data.get('permission') is not True:raise ValueError('Authorize the next action first.')
+        def planner():
+            engine=Engine(dict(data,speech=''))
+            return engine,lambda text:ask(engine,engine.name,text)
+    reel.listen(data,state,planner,cancel)
+
+def explain_build(data):
+    result=reel.explain(data,state)
+    result['launched']=bool(data.get('launch') and result.get('jsx')) and references.launch(result['jsx'])
+    return result
+
 def analyze_companion(data):
     if data.get('rights') is not True or data.get('permission') is not True:
         raise ValueError('Approve local analysis of browser-captured frames first.')
@@ -472,6 +486,15 @@ class Handler(BaseHTTPRequestHandler):
             if state['busy']:raise ValueError('Busy')
             if self.path=='/ae-bridge':
                 with lock:return self.reply(references.bridge(data,state))
+            if self.path=='/clients':
+                with lock:return self.reply(reel.clients(data))
+            if self.path=='/explain-build':
+                with lock:return self.reply(explain_build(data))
+            if self.path=='/explain-listen':
+                if not lock.acquire(False):raise ValueError('Busy')
+                cancel.clear();state.update(busy=True,status='Starting…')
+                threading.Thread(target=work,args=(lambda:explain_listen(data),data.get('performance')),daemon=True).start()
+                return self.reply({})
             if self.path=='/social-save':
                 with lock:return self.reply(dict(id=references.save_social(data,state)))
             if self.path=='/references':

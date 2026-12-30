@@ -28,6 +28,13 @@ vm.runInNewContext(require("fs").readFileSync("Premiere/panel.js","utf8")+`
  showResults();assert(controls.watchRights);assert(controls.postpost1);assert(safeSocial(state.social.items[0].url));
  assert(!safeSocial("https://unrelated.invalid/reel/example"));refShow(2);assert.equal(profilesBox.style.display,"block");
  state.social=null;showResults();
+ clientBlank={name:"",lang:"ar",look:{paper:"#111111",dark:"#000000",accent:"#FFFFFF",text:"#FFFFFF",edge:"#FFFFFF",fontBig:"A",fontSmall:"B",edges:"torn",position:"lower",step:true},fixes:"",notes:""};
+ clientForm("");controls.cName.value="Demo";assert.equal(clientData().look.paper,"#111111");
+ state.explainer={id:"t1",name:"Talk",notes:[],lines:[{keep:true,text:"one two",a:0}],graphics:[]};explainerState();
+ await assert.rejects(buildTalk(),/wording/);controls.xWords.checked=true;xBuilt=null;
+ {const real=api;api=async(r,d)=>{assert.equal(r,"explain-build");assert.equal(d.lines[0].keep,true);assert.equal(d.reviewed,true);return {xml:"Cut.xml",srt:"Captions.srt",seconds:2,graphics:0,folder:"x"}};
+ await buildTalk();api=real}
+ assert.equal(imports.length,1);assert(!yes("xWords"));imports.length=0;state.explainer=null;explainerState();assert.equal(talk,null);
  change(()=>rows.push({a:0,b:2,id:0}));await importCut("working");assert.equal(imports.length,1);
  dirty=false;controls.personal.checked=true;controls[runOK].checked=true;controls.assets.value="music";controls.rights.checked=true;controls.first.checked=true;
  await ai("pipeline",runOK);assert(calls.find(([r])=>r==="pipeline")[1].mixOptions.musicFirst);assert(!yes(runOK));

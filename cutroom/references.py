@@ -485,17 +485,20 @@ def bridge(d,state):
             if template['kind']=='mogrt':raise ValueError('Insert MOGRTs separately in Premiere. Choose one AE cue or text only.')
             c['aep']=template['path']
     meta=dict(w=source['w'],h=source['h'],duration=pts[-1]['end'],fps=float(Fraction(source['fps'])),rtl=bool(b.get('coverage')),motion={k:v for k,v in b.get('motion',{}).items() if k in ('font','color','animation')},items=selected,linked=bool(d.get('linked')))
-    code=Path(__file__).with_name('graphics.jsx').read_text(encoding='utf8').replace('/*DATA*/null',json.dumps(meta,ensure_ascii=True))
+    from reel import script as template_code
+    code=template_code('native').replace('/*DATA*/null',json.dumps(meta,ensure_ascii=True))
     out=Path.home()/'Cutroom-Handoffs';out.mkdir(exist_ok=True)
     script=out/('Graphics-'+secrets.token_hex(7)+'.jsx');script.write_text(code,encoding='utf8')
-    result=dict(path=str(script),launched=False)
-    if d.get('launch') and os.name=='nt':
-        base=Path(os.environ['ProgramW6432'] if 'ProgramW6432' in os.environ else os.environ['ProgramFiles'])/'Adobe'
-        choices=[x for x in base.glob('Adobe After Effects */Support Files/AfterFX.exe') if x.resolve().is_relative_to(base.resolve()) and x.is_file()]
-        if len(choices)==1:
-            subprocess.Popen([str(choices[0]),'-r',str(script)],cwd=choices[0].parent)
-            result['launched']=True
-    return result
+    return dict(path=str(script),launched=bool(d.get('launch')) and launch(script))
+
+def launch(script):
+    """Run a generated script when exactly one After Effects installation is found."""
+    if os.name!='nt':return False
+    base=Path(os.environ['ProgramW6432'] if 'ProgramW6432' in os.environ else os.environ['ProgramFiles'])/'Adobe'
+    choices=[x for x in base.glob('Adobe After Effects */Support Files/AfterFX.exe') if x.resolve().is_relative_to(base.resolve()) and x.is_file()]
+    if len(choices)!=1:return False
+    subprocess.Popen([str(choices[0]),'-r',str(script)],cwd=choices[0].parent)
+    return True
 
 def learn_feedback(d,state,engine,cancel):
     """Compare an approved local export to selected reference profiles and store editor corrections."""

@@ -35,7 +35,7 @@ function show(name){
  if(name==="Deliver")motionUI();if(!mainTabs.includes(name))tabs.Workflow.className="active";
  $("workspace").scrollTop=0;
 }
-const mainTabs=["Workflow","Team Room","Videos","References","Engine"];
+const mainTabs=["Workflow","Explainer","Team Room","Videos","References","Engine"];
 for(const n of [...mainTabs,"Media","Brief","Sound","Edit","Review","Deliver"]){
  pages[n]=el($("workspace"),"div");tabs[n]=btn($("tabs"),n==="Engine"?"Settings":n,()=>{if(n==="Deliver")motionUI();if(n==="Team Room"){focusRole="";if(!waiting)discuss(state.production||{})}show(n)})
  if(!mainTabs.includes(n))tabs[n].style.display="none"
@@ -120,14 +120,14 @@ async function connect(){
   if(!/^[0-9]{4,5}$/.test(port)||+port>65535||+port<1024)throw Error("Bad local port");
   if(port!=="47832")throw Error("Unexpected engine port. Check port.txt in both installations.");
   const info=await identify(port);
-  if(info.version!=="3.0.21")throw Error("Panel 3.0.21 requires engine 3.0.21. Found "+info.version);
-  $("status").textContent="Matched engine 3.0.21 · "+port;
+  if(info.version!=="3.1.0")throw Error("Panel 3.1.0 requires engine 3.1.0. Found "+info.version);
+  $("status").textContent="Matched engine 3.1.0 · "+port;
   const session=entries.find(f=>f.name==="session.txt");
   if(!session)throw Error("Pairing file missing. Reinstall Cutroom.");
   key=(await session.read()).trim();
  }
  if(!/^[\w-]{43}$/.test(key))throw Error("Invalid session key.");
- token=key;await api("panel");await poll();try{await refreshRefs()}catch(e){note(e.message)}if(!checked){checked=true;checkRelease().catch(e=>updateMsg.textContent=e.message)}
+ token=key;await api("panel");await poll();try{await refreshRefs();await loadClients()}catch(e){note(e.message)}if(!checked){checked=true;checkRelease().catch(e=>updateMsg.textContent=e.message)}
 }
 let pendingLaunch=null;
 function launch(){
@@ -171,7 +171,7 @@ function details(a,label,obj){
 }
 btn($("bar"),"Refresh",poll);btn($("bar"),"Stop",async()=>{await api("stop");note("Stop requested. Waiting for cleanup.")});
 const E=pages.Engine,M=pages.Media,B=pages.Brief,S=pages.Sound,T=pages.Edit,R=pages.Review,D=pages.Deliver;
-title(E,"01   /   Local engine · Cutroom 3.0.21");
+title(E,"01   /   Local engine · Cutroom 3.1.0");
 let bar=line(E);btn(bar,"Start engine",launch,true);btn(bar,"Connect",connect);
 p(E,"Automatic startup enabled. If blocked, run Start.cmd from %LOCALAPPDATA%/Cutroom and connect.","muted");
 btn(E,"Shut down engine",async()=>{
@@ -538,6 +538,7 @@ async function importCut(version){
  }catch(e){note("File > Import · "+path)}
 }
 function render(){
+ explainerState();
  clear(profile);details(profile,"Last model test",state.profile);
  studio();sources();sounds();edit();review();clear(delivery);
  const m=state.mix,b=state.production;if(!b||!b.selected)return;
@@ -977,6 +978,141 @@ const motionBox=el(D,"div");
 btn(W,"Reference library",()=>show("References"));
 btn(D,"Select templates",()=>show("References"));
 
+// Explainer: one person talking to camera. Graphics follow the spoken words, styled per client.
+const X=pages.Explainer,xClient=el(X,"div"),xClip=el(X,"div"),xReview=el(X,"div");
+let clientList=[],clientBlank=null,talk=null,talkId="",xBuilt=null;
+const COLORS={paper:"Paper",text:"Main text",accent:"Accent · stamps and icons",dark:"Dark · stamp text and shadows",edge:"Paper edge"};
+const LAYOUTS={title:["line"],title2:["line","line"],point:["head","slip"],pair:["head","card","card"]};
+const PIECES={line:"Big lettering",head:"Headline",slip:"Slip",card:"Card",stamp:"Stamp"};
+const X_ICONS=["list","scales","gavel","court","shield","book","person","hands","watch","bag"];
+function choice(a,k,label,opts,current){const x=choose(a,k,label,opts);x.value=current;return x}
+async function loadClients(pick){
+ const got=await api("clients",{op:"list"});clientList=got.clients||[];clientBlank=got.default;
+ clientForm(pick||(controls.client?value("client"):"")||(clientList[0]||{}).name||"")
+}
+function clientForm(name){
+ const c=clientList.find(x=>x.name===name)||clientBlank;if(!c)return;
+ const k=c.look;clear(xClient);
+ title(xClient,"1   /   Client");
+ choice(xClient,"client","Saved clients",[...clientList.map(x=>[x.name,x.name]),["","New client"]],c.name).addEventListener("change",()=>clientForm(value("client")));
+ const box=el(xClient,"div");let open=!c.name;
+ const more=btn(xClient,"",()=>{open=!open;toggle()});
+ const toggle=()=>{box.style.display=open?"block":"none";more.textContent=open?"Hide client settings":"Edit client settings"};
+ field(box,"cName","Client name",c.name);
+ choice(box,"cLang","Spoken language",[["ar","Arabic"],["en","English"],["auto","Detect"]],c.lang);
+ for(const [id,label] of Object.entries(COLORS))field(box,"cl_"+id,label+" · #RRGGBB",k[id]);
+ field(box,"cl_fontBig","Headline font · PostScript name",k.fontBig);
+ field(box,"cl_fontSmall","Small text font · PostScript name",k.fontSmall);
+ choice(box,"cl_edges","Paper edges",[["torn","Torn"],["clean","Clean"]],k.edges);
+ choice(box,"cl_position","Graphics position",[["lower","Lower"],["middle","Middle"],["upper","Upper"]],k.position);
+ check(box,"cl_step","Hand-made stepped motion · 15 fps",k.step);
+ field(box,"cFixes","Words it mishears · one per line, heard = correct",c.fixes,"long");
+ field(box,"cNotes","Notes for the AI · audience, tone, terms to respect",c.notes,"long");
+ const b=line(box);
+ btn(b,"Save client",async()=>{const got=await api("clients",{op:"save",client:clientData()});await loadClients(got.saved);note("Saved "+got.saved)},true);
+ btn(b,"Import file",async()=>{const f=await fs.getFileForOpening({types:["json"]});if(!f)return;const got=await api("clients",{op:"import",path:f.nativePath});await loadClients(got.saved);note("Imported "+got.saved)});
+ btn(b,"Export file",()=>{const d=clientData();return save(d.name+".json",JSON.stringify(d,null,1))});
+ let sure=false;
+ if(c.name){const gone=btn(b,"Delete",async()=>{if(!sure){sure=true;gone.textContent="Confirm delete "+c.name;return}await api("clients",{op:"delete",name:c.name});controls.client.value="";await loadClients()})}
+ toggle()
+}
+function clientData(){
+ const look={edges:value("cl_edges"),position:value("cl_position"),step:yes("cl_step"),fontBig:value("cl_fontBig"),fontSmall:value("cl_fontSmall")};
+ for(const id of Object.keys(COLORS))look[id]=value("cl_"+id);
+ if(!value("cName"))throw Error("Name the client first.");
+ return {name:value("cName"),lang:value("cLang"),fixes:value("cFixes"),notes:value("cNotes"),look}
+}
+title(xClip,"2   /   Clip");
+const xSource=el(xClip,"div");
+check(xClip,"xPlan","Draft graphics with AI",true);check(xClip,"xCuts","Let AI suggest cuts · leave off for a finished cut",true);
+field(xClip,"xTarget","Target seconds · optional");
+const xOK=approve(xClip);
+btn(xClip,"Listen and plan",async()=>{
+ const id=value("xSource");if(id==="")throw Error("Scan the shoot folder and choose a clip.");
+ if(yes("xPlan")){
+  if(!yes(xOK))throw Error("Authorize the next action above.");
+  if(value("mode")!=="local"&&!yes("personal"))throw Error("Confirm Pro usage settings in Settings.")
+ }
+ const d={id:+id,client:clientData(),plan:yes("xPlan"),cuts:yes("xCuts"),target:value("xTarget"),permission:yes(xOK),personal:yes("personal")};
+ for(const k of ["mode","local","cloud"])d[k]=value(k);
+ controls[xOK].checked=false;await job("explain-listen",d)
+},true);
+p(xClip,"Speech is timed on this PC with your installed Whisper. The AI reads the transcript text only.","muted");
+function explainerState(){
+ const old=controls.xSource?value("xSource"):"";clear(xSource);
+ const clips=state.media.filter(m=>m.ch);
+ choice(xSource,"xSource","Vertical clip with speech",clips.length?clips.map(m=>[String(m.id),m.name+" · "+Math.round(m.seconds)+" s"]):[["","Scan a shoot folder first"]],clips.some(m=>String(m.id)===old)?old:clips.length?String(clips[0].id):"");
+ if(!clips.length)btn(xSource,"Choose shoot folder",()=>show("Media"));
+ const e=state.explainer;
+ if(!e){talk=null;talkId="";clear(xReview);return}
+ if(e.id!==talkId){talk=clone(e);talkId=e.id;xBuilt=null;talkReview()}
+}
+const clock=t=>Math.floor(t/60)+":"+(t%60).toFixed(1).padStart(4,"0");
+function talkReview(){
+ clear(xReview);
+ title(xReview,"3   /   Check the transcript · "+talk.name);
+ for(const n of talk.notes||[])p(xReview,n,"warn");
+ p(xReview,"Untick a line to cut it. Correct any wrong word. Its timing stays.","muted");
+ talk.lines.forEach((x,i)=>{
+  const c=line(xReview),l=el(c,"label"),k=el(l,"input");k.type="checkbox";k.checked=x.keep;el(l,"span"," "+(i+1)+"  ·  "+clock(x.a));
+  const t=el(c,"input");t.type="text";t.value=x.text;
+  k.addEventListener("change",()=>{x.keep=!!k.checked});t.addEventListener("input",()=>{x.text=String(t.value||"")})
+ });
+ title(xReview,"4   /   Check the graphics");
+ const list=el(xReview,"div");talkGraphics(list);
+ title(xReview,"5   /   Build");
+ field(xReview,"xName","Sequence name",talk.name);
+ check(xReview,"xTight","Tighten pauses longer than a second",false);
+ check(xReview,"xAE","Send the graphics to After Effects now if one installation is found");
+ check(xReview,"xWords","I checked the wording and facts on every graphic.");
+ btn(xReview,"Build and import the cut",buildTalk,true);
+ const out=el(xReview,"div");talk.out=out;if(xBuilt)builtTalk()
+}
+function talkGraphics(list){
+ clear(list);
+ if(!talk.graphics.length)p(list,"No graphics yet.","muted");
+ talk.graphics.forEach((g,i)=>{
+  const c=card(list);title(c,"Graphic "+(i+1));
+  const text=(parent,label,o,k)=>{p(parent,label,"muted");const t=el(parent,"input");t.type="text";t.value=o[k]||"";t.addEventListener("input",()=>{o[k]=String(t.value||"").trim()})};
+  const number=(parent,label,o,k)=>{p(parent,label,"muted");const t=el(parent,"input");t.type="text";t.value=String(o[k]+1);t.addEventListener("input",()=>{o[k]=/^\d+$/.test(String(t.value).trim())?+t.value-1:-1})};
+  g.items.forEach(e=>{
+   text(c,PIECES[e.type]+" · text on screen",e,"text");
+   if(e.type==="slip"||e.type==="card"){
+    text(c,"Second line · optional",e,"small");
+    p(c,"Icon","muted");const s=el(c,"select");for(const n of X_ICONS){const o=el(s,"option",n);o.value=n}s.value=e.icon;s.addEventListener("change",()=>{e.icon=s.value})
+   }
+   text(c,"Appears when these words are spoken",e,"say");number(c,"On transcript line",e,"line")
+  });
+  number(c,"Stays until the end of line",g,"until");
+  const b=line(c);
+  if(!g.items.some(e=>e.type==="stamp"))btn(b,"Add stamp",()=>{g.items.push({type:"stamp",text:"",say:"",line:g.items[0].line});talkGraphics(list)});
+  else btn(b,"Remove stamp",()=>{g.items=g.items.filter(e=>e.type!=="stamp");talkGraphics(list)});
+  btn(b,"Remove graphic",()=>{talk.graphics.splice(i,1);talkGraphics(list)})
+ });
+ const b=line(list);
+ for(const [k,label] of [["title","+ Title"],["title2","+ Two-line title"],["point","+ Headline and slip"],["pair","+ Headline and two cards"]])
+  btn(b,label,()=>{talk.graphics.push({until:0,items:LAYOUTS[k].map(type=>({type,text:"",small:"",icon:"list",say:"",line:0}))});talkGraphics(list)})
+}
+async function buildTalk(){
+ if(!yes("xWords"))throw Error("Check the wording and tick the box first.");
+ const d={id:talk.id,client:clientData(),name:value("xName"),tighten:yes("xTight"),launch:yes("xAE"),reviewed:true,
+  lines:talk.lines.map(x=>({keep:x.keep,text:x.text})),graphics:talk.graphics};
+ xBuilt=await api("explain-build",d);controls.xWords.checked=false;builtTalk();
+ await importFile(xBuilt.xml,"Cut imported. Next, the graphics.")
+}
+async function importFile(path,done){
+ const project=await pr.Project.getActiveProject();if(!project)throw Error("Open a Premiere project, then import "+path);
+ let ok=false;try{ok=await project.importFiles([path],false,await project.getRootItem(),false)}catch(_){}
+ note(ok?done:"Use File > Import · "+path)
+}
+function builtTalk(){
+ const o=talk.out,r=xBuilt;clear(o);
+ p(o,"Built · "+clock(r.seconds)+" · "+r.graphics+" graphics");
+ if(r.jsx)p(o,(r.launched?"Sent to After Effects.":"In After Effects choose File > Scripts > Run Script File, then pick Graphics.jsx.")+" Put the comp ending in \"- graphics\" on the track above the cut, starting at 0:00.");
+ btn(o,"Import captions",()=>importFile(r.srt,"Captions imported. Drag them onto the sequence start."));
+ p(o,r.folder,"muted")
+}
+
 let currentPage="Workflow",stage=2,reviewed=false,processing=false;
 const meter=line($("guide"));
 const bars=Array.from({length:6},()=>el(meter,"div",null,"tick"));
@@ -997,6 +1133,7 @@ function step(){
  return [state.plan?"4/6   Choose videos & run":"4/6   Plan your videos","Videos"];
 }
 function guideUpdate(){
+ $("guide").style.display=currentPage==="Explainer"?"none":"block";
  const [label,page]=step();
  guide.textContent=(waiting||processing?"":"NEXT   ")+label+"   ›";
  guide.disabled=!page;
@@ -1035,4 +1172,4 @@ for(const k of ["personal","mode","refConsent",planOK])controls[k].addEventListe
 btn(B,"Continue to references & sound",()=>{stage=3;show("References")},true);
 btn(S,"Continue to video plan",()=>{stage=4;advance()},true);
 btn(R,"Continue to handoff",()=>{reviewed=true;show("Deliver")},true);
-studio();privacy();show("Workflow");launch().catch(e=>{$("status").textContent="Engine offline";note(e.message)});
+explainerState();studio();privacy();show("Workflow");launch().catch(e=>{$("status").textContent="Engine offline";note(e.message)});

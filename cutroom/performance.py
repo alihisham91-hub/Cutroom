@@ -1,5 +1,5 @@
 """Local scheduling for the single Cutroom worker. Metrics never enter prompts."""
-import ctypes,os,time,threading,shutil,sys,gc,hashlib,json,tempfile
+import ctypes,os,re,time,threading,shutil,sys,gc,hashlib,json,tempfile
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent
@@ -121,7 +121,36 @@ def fingerprint(path):
     s=path.stat()
     return (str(path.resolve()),s.st_size,s.st_mtime_ns,s.st_ctime_ns)
 
-def transcribe(path,lang,identity=None):
+PRESET={'large-v3':'large.v3'}
+def word_rows(raw):
+    """Whisper token JSON -> [word, start, end, aligned]. A token can hold half a character, so decode per word."""
+    out=[]
+    for seg in json.loads(raw.lstrip(b'\xef\xbb\xbf').decode('latin-1'))['transcription']:
+        first=True
+        for t in seg.get('tokens',[]):
+            text=t['text']
+            if text.startswith('[_') or not text:continue
+            aligned=t.get('t_dtw',-1)>=0
+            a,b=t['offsets']['from']/1000,(t['t_dtw']/100 if aligned else t['offsets']['to']/1000)
+            if first or text.startswith(' '):out.append([text,a,b,aligned])
+            else:
+                w=out[-1];w[0]+=text;w[2]=max(w[2],b);w[3]=w[3] and aligned
+            first=False
+    rows=[[w.encode('latin-1').decode('utf8','replace').strip(),a,b,ok] for w,a,b,ok in out]
+    return [r for r in rows if re.search(r'\w',r[0])]
+
+def word_run(command,target,preset,seconds):
+    """Ask for aligned word times. Older whisper-cli builds lack these options and exit without a file."""
+    from timeline import tool
+    error=''
+    for extra in (['-dtw',preset,'-nfa'],['-dtw',preset],[]):
+        target.unlink(missing_ok=True)
+        p=tool([*command,'-ojf',*extra],timeout=300+12*seconds)
+        if p.returncode==0 and target.is_file():return word_rows(target.read_bytes())
+        error=p.stderr.decode(errors='replace')[-300:]
+    raise ValueError('Whisper word timing failed. '+error)
+
+def transcribe(path,lang,identity=None,words=False):
     global last_speech,notice,_when
     from timeline import run
     if mode=='auto' and not held:begin(mode,select(mode,sample()))
@@ -140,7 +169,7 @@ def transcribe(path,lang,identity=None):
         last_speech=name+(' CUDA' if gpu else ' CPU')
         cache=Path.home()/'.cutroom-selects'/'speech'
         cache.mkdir(parents=True,exist_ok=True)
-        key=repr(('whisper-v2',identity or fingerprint(path),lang,fingerprint(model),gpu))
+        key=repr(('whisper-words-v1' if words else 'whisper-v2',identity or fingerprint(path),lang,fingerprint(model),gpu))
         target=cache/(hashlib.sha256(key.encode()).hexdigest()+'.json')
         if target.exists():
             try:
@@ -155,9 +184,12 @@ def transcribe(path,lang,identity=None):
             wav=Path(tmp,'speech.wav');out=Path(tmp,'words')
             run('ffmpeg','-v','error','-i',str(path),'-map','0:a:0','-ar','16000','-ac','1','-c:a','pcm_s16le',str(wav))
             language_args=[] if lang in ('','auto') else ['-l',lang]
-            run(exe,*([] if gpu else ['-ng']),'-t',str(threads()),'-m',str(model),*language_args,'-f',str(wav),'-oj','-of',str(out))
-            words=json.loads(out.with_suffix('.json').read_text(encoding='utf-8-sig'))['transcription']
-            rows=[[x['offsets']['from']/1000,x['offsets']['to']/1000,x['text']] for x in words if x['text'].strip()]
+            command=[exe,*([] if gpu else ['-ng']),'-t',str(threads()),'-m',str(model),*language_args,'-f',str(wav),'-of',str(out)]
+            if words:rows=word_run(command,out.with_suffix('.json'),PRESET.get(name,name),wav.stat().st_size/32000)
+            else:
+                run(*command,'-oj')
+                found=json.loads(out.with_suffix('.json').read_text(encoding='utf-8-sig'))['transcription']
+                rows=[[x['offsets']['from']/1000,x['offsets']['to']/1000,x['text']] for x in found if x['text'].strip()]
         tmp=target.with_suffix('.tmp')
         tmp.write_text(json.dumps(rows),encoding='utf8');tmp.replace(target)
         return rows
