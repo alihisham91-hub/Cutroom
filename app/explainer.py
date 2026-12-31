@@ -9,7 +9,7 @@ from resilience import save
 from timeline import canvas,export,tag
 
 LOOK=dict(paper='#1E2328',dark='#0E1114',accent='#FFC94D',text='#FFF8EC',edge='#D9DCE0',
-          fontBig='Jomhuria-Regular',fontSmall='IBMPlexSansArabic-Bold',edges='torn',position='lower',step=True)
+          fontBig='Jomhuria-Regular',fontSmall='IBMPlexSansArabic-Bold',edges='torn',position='lower',step=False)
 EXPLAINER_ICONS=('scales','watch','gavel','book','list','hands','shield','person','court','bag')
 LIMITS=dict(line=26,head=34,slip=36,card=26,stamp=20)
 LEAD=.1

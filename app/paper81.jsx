@@ -316,6 +316,63 @@
     boil(rot(c), 0.2, i * 0.2);
   }
 
+  // SMOOTH-BEGIN (self-contained)
+  // Replaces the paper motion with one soft glide per piece. Text, colours and resting places stay as they are.
+  function smoothMotion(comp, layer, fps) {
+    var end = comp.duration - 0.56, FADE = 0.45, i, j, l, c, p, s, r, t, rest, spin, size, word, kids, name, v;
+    function get(x, n) { return x.property("ADBE Transform Group").property(n); }
+    function clear(q) { while (q.numKeys) q.removeKey(1); }
+    // Every move starts and lands at zero speed. out = how gently it leaves, inn = how gently it lands.
+    function glide(q, list, out, inn) {
+      var a, b, n = 1, e, o, z, type = q.propertyValueType, space = type === PropertyValueType.TwoD_SPATIAL || type === PropertyValueType.ThreeD_SPATIAL;
+      clear(q);
+      for (a = 0; a < list.length; a++) q.setValueAtTime(list[a][0], list[a][1]);
+      if (type === PropertyValueType.TwoD) n = 2;
+      if (type === PropertyValueType.ThreeD) n = 3;
+      z = type === PropertyValueType.ThreeD_SPATIAL ? [0, 0, 0] : [0, 0];
+      for (a = 1; a <= q.numKeys; a++) {
+        e = []; o = [];
+        for (b = 0; b < n; b++) { e.push(new KeyframeEase(0, inn)); o.push(new KeyframeEase(0, out)); }
+        q.setTemporalEaseAtKey(a, e, o);
+        if (space) { q.setSpatialAutoBezierAtKey(a, false); q.setSpatialContinuousAtKey(a, false); q.setSpatialTangentsAtKey(a, z, z); }
+      }
+    }
+    comp.preserveNestedFrameRate = false; comp.frameRate = fps;
+    for (i = 1; i <= comp.numLayers; i++) {
+      c = comp.layer(i); name = c.name;
+      word = name.indexOf("POP ") === 0;
+      if (!word && !/^MOVE (slip|line|stamp)/.test(name)) continue;
+      p = get(c, "ADBE Position"); s = get(c, "ADBE Scale"); r = get(c, "ADBE Rotate Z"); t = c.inPoint;
+      r.expression = "";
+      rest = p.valueAtTime(end, true); size = s.valueAtTime(end, true); spin = r.valueAtTime(end, true);
+      clear(r); r.setValue(spin); clear(s); s.setValue(size); clear(p); p.setValue(rest);
+      if (/^MOVE line/.test(name)) continue;  // its words glide in one by one
+      v = word ? 70 : 150;
+      glide(p, [[t, [rest[0], rest[1] + v]], [t + (word ? 0.6 : 0.8), rest]], 10, 85);
+      if (!word) glide(s, [[t, [size[0] * 0.95, size[1] * 0.95]], [t + 0.8, size]], 10, 85);
+      kids = [];
+      for (j = 1; j <= comp.numLayers; j++) if (comp.layer(j).parent && comp.layer(j).parent.index === c.index) kids.push(comp.layer(j));
+      for (j = 0; j < kids.length; j++) {
+        l = kids[j]; p = get(l, "ADBE Position"); v = p.valueAtTime(end, true); clear(p); p.setValue(v);
+        p = get(l, "ADBE Opacity"); v = p.valueAtTime(end, true);
+        // The light edge and the shadow follow the paper, so they never show through it
+        rest = /^(Torn edge|Shadow|Stamp shadow)/.test(l.name) ? 0.16 : 0;
+        glide(p, [[t + rest, 0], [t + rest + (word ? 0.35 : 0.3), v]], 20, 60);
+        if (l.name.indexOf("Icon ") === 0) smoothIcon(l, t, glide);
+      }
+    }
+    // The whole graphic leaves together: one short fade, no fall and no shake
+    p = get(layer, "ADBE Position"); v = p.valueAtTime(layer.inPoint, true); clear(p); p.setValue(v);
+    t = Math.min(layer.outPoint, layer.startTime + comp.duration);
+    p = get(layer, "ADBE Opacity"); clear(p);
+    glide(p, [[t - FADE - 0.05, 100], [t - 0.05, 0]], 40, 40);
+  }
+  function smoothIcon(l, t, glide) {
+    var g = l.property("ADBE Root Vectors Group").property(1).property("ADBE Vectors Group"), i;
+    for (i = 1; i <= g.numProperties; i++) if (g.property(i).matchName === "ADBE Vector Filter - Trim") glide(g.property(i).property("ADBE Vector Trim End"), [[t + 0.25, 0], [t + 1.05, 100]], 30, 70);
+  }
+  // SMOOTH-END
+
   // ---------- RUN ----------
   app.beginUndoGroup("Cutroom paper graphics");
   var done = false, main;
@@ -347,6 +404,7 @@
         e = t0 + G.items[k].at + 0.2;
         keys(P, [[e - 0.04, [cx, cy]], [e, [cx + 12 * FIT, cy + 16 * FIT]], [e + 0.07, [cx - 8 * FIT, cy - 7 * FIT]], [e + 0.14, [cx, cy]]], false);
       }
+      if (!STEP) smoothMotion(comp, layer, FPS);
     }
     main.openInViewer();
     done = true;
