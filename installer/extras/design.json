@@ -1,0 +1,163 @@
+{
+ "profiles": [
+  {
+   "name": "Torn Paper",
+   "tags": [
+    "paper",
+    "editorial",
+    "documentary",
+    "type"
+   ],
+   "idea": "Cut and torn paper cards step on over the picture at a low frame rate.",
+   "example": 1,
+   "rule": "Keep one idea per card and leave the face clear."
+  },
+  {
+   "name": "Headline",
+   "tags": [
+    "type",
+    "poster",
+    "music"
+   ],
+   "idea": "One heavy word carries the frame and moves with the cut.",
+   "example": 2,
+   "rule": "Set one word large. Let everything else stay small."
+  },
+  {
+   "name": "Case File",
+   "tags": [
+    "editorial",
+    "documentary",
+    "screen"
+   ],
+   "idea": "Numbered documents, stamps and underlines build an argument.",
+   "example": 3,
+   "rule": "Reveal evidence in the order it is spoken."
+  },
+  {
+   "name": "Light Study",
+   "tags": [
+    "image",
+    "color"
+   ],
+   "idea": "Colour and light move across the product before any lettering.",
+   "example": 4,
+   "rule": "Let the light finish its move before type arrives."
+  },
+  {
+   "name": "Collage",
+   "tags": [
+    "music",
+    "image",
+    "editorial"
+   ],
+   "idea": "Layered photographs shift scale and depth against flat colour.",
+   "example": 5,
+   "rule": "Overlap three planes and move each at its own speed."
+  },
+  {
+   "name": "Interface",
+   "tags": [
+    "screen",
+    "systems"
+   ],
+   "idea": "Measured lines, counters and panels explain a process.",
+   "example": 6,
+   "rule": "Align every element to one grid and animate values, not decoration."
+  },
+  {
+   "name": "Court Notes",
+   "tags": [
+    "type",
+    "editorial"
+   ],
+   "idea": "Handwritten marks circle and strike printed words.",
+   "example": 7,
+   "rule": "Draw a mark only on the word being said."
+  },
+  {
+   "name": "Rhythm",
+   "tags": [
+    "music",
+    "type"
+   ],
+   "idea": "Short type hits land on measured beats and leave space between them.",
+   "example": 8,
+   "rule": "Hold still for as long as you move."
+  }
+ ],
+ "pages": [
+  {
+   "edges": 0.12,
+   "palette": [
+    "#0C1F50",
+    "#CFDCF5",
+    "#5DE1FB"
+   ],
+   "axis": "vertical"
+  },
+  {
+   "edges": 0.08,
+   "palette": [
+    "#14110F",
+    "#F6EFE4",
+    "#FF5A36"
+   ],
+   "axis": "horizontal"
+  },
+  {
+   "edges": 0.18,
+   "palette": [
+    "#1E2A26",
+    "#F1EBDD",
+    "#D94F30"
+   ],
+   "axis": "vertical"
+  },
+  {
+   "edges": 0.05,
+   "palette": [
+    "#231533",
+    "#FFF1DA",
+    "#FFB65C"
+   ],
+   "axis": "horizontal"
+  },
+  {
+   "edges": 0.21,
+   "palette": [
+    "#123B36",
+    "#EAF7EE",
+    "#F3C64A"
+   ],
+   "axis": "vertical"
+  },
+  {
+   "edges": 0.24,
+   "palette": [
+    "#10172B",
+    "#F4F8FF",
+    "#52E0C4"
+   ],
+   "axis": "horizontal"
+  },
+  {
+   "edges": 0.15,
+   "palette": [
+    "#26221F",
+    "#FBF6EC",
+    "#C8372D"
+   ],
+   "axis": "vertical"
+  },
+  {
+   "edges": 0.1,
+   "palette": [
+    "#17151E",
+    "#FFFFFF",
+    "#D4FF4F"
+   ],
+   "axis": "horizontal"
+  }
+ ]
+}

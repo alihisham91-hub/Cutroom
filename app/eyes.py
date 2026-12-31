@@ -63,7 +63,7 @@ def place(rows,sound):
 def recognize(wav,lang,progress=None):
     from faster_whisper import WhisperModel
     model=WhisperModel(str(MODEL),device='cpu',compute_type='int8',local_files_only=True)
-    segments,info=model.transcribe(str(wav),language=None if lang=='auto' else lang,word_timestamps=True,condition_on_previous_text=False,beam_size=5)
+    segments,info=model.transcribe(str(wav),language=None if lang=='auto' else lang,word_timestamps=True,condition_on_previous_text=False,beam_size=5,vad_filter=True)
     rows=[]
     for s in segments:
         stop=getattr(timeline.job_context,'stop',None)
@@ -79,7 +79,7 @@ def words(path,home,lang='auto',progress=None):
         wav=Path(folder)/'speech.wav'
         timeline.run('ffmpeg','-v','error','-i',str(path),'-map','0:a:0','-ar','16000','-ac','1','-c:a','pcm_s16le','-bitexact',str(wav))
         with wav.open('rb') as f:digest=hashlib.file_digest(f,'sha256').hexdigest()
-        cache=Path(home)/'Speech'/(digest+'-'+lang+'-1.json');cache.parent.mkdir(exist_ok=True)
+        cache=Path(home)/'Speech'/(digest+'-'+lang+'-2.json');cache.parent.mkdir(exist_ok=True)
         if cache.is_file():
             try:return json.loads(cache.read_text(encoding='utf8'))
             except ValueError:pass

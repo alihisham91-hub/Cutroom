@@ -74,7 +74,7 @@ def evidence(p,stop,deep=True):
             try:
                 from faster_whisper import WhisperModel
                 wh=WhisperModel(str(Path.home()/'Cutroom-Models'/'whisper'),device='cpu',compute_type='int8',local_files_only=True)
-                speech=[dict(source=p.name,segments=[[s.start,s.end,s.text] for s in wh.transcribe(str(p))[0]])]
+                speech=[dict(source=p.name,segments=[[s.start,s.end,s.text] for s in wh.transcribe(str(p),vad_filter=True)[0]])]
             except Exception as e:warnings.append('Whisper skipped: '+str(e))
     cuts=[0,*v['sceneChanges'],duration];rows=[];ts=[];ss=[]
     for i,(a,b) in enumerate(zip(cuts,cuts[1:])):

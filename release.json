@@ -1,7 +1,7 @@
 {
-  "version": "8.1.0",
+  "version": "8.1.1",
   "base": "studio7-win64-v1",
-  "notes": "Claude replaces the previous AI provider and uses your Claude plan. New Explainer page: raw take in, Premiere cut, After Effects graphics and captions out.",
+  "notes": "Transcription now skips silence, so the first sentence after a long quiet start is no longer lost or invented.",
   "files": {
     "Salma.jsx": "f81e2e040debe4ce8ace6a5d1f3f7c4cafda83b9dc920102f51196abbdd2e7cd",
     "adobe8.jsx": "666b1f0676631eaffeb421833573c4e82fd98ae19db24feb4999dcb31b1d6849",
@@ -18,7 +18,7 @@
     "explainer.css": "9b29e377f0b7448778dd644b0fb8a63ee0c85b54881399692fbb18077480a348",
     "explainer.js": "15b5f0bce3380cdbe70b07cae1e91f9e8377cb8fd540352995348b6a4ab2cb9e",
     "explainer.py": "b92e1b790fdfbe67e74802b5fd422072f3bd38e1bdbeb5e09b394937ea90fd60",
-    "eyes.py": "2bf7e4ba40b0edb0d048a07ddd1af1dca70aece80d5ed9f6b25780641f98cf02",
+    "eyes.py": "59a1d8ea39c83081fca0e16088d663e31c8eecc866ceba7bb0b7489e9bbd832d",
     "freestyle.py": "69d9b7517971c514a47bc851ed9ef6d0ecd1531b637afb42f79a464c6889f357",
     "fx.py": "8d973b5b74dd5f386123b32f278382c8fb8e2815d535b9cf9f6bb710b4da21a0",
     "host7.py": "d262058e85632ba69b66e7b372310bab14cac2486502ac8369644c2b2bd492b3",
@@ -26,7 +26,7 @@
     "keeper.py": "30c0082b8af0b1033214336716f7f1691e8129a80e56d872cf98846b9e2453f4",
     "lab.css": "d8b2ac7fb9e01a240ecee805358659e737c422566f6659d47f5b5c78d2f9beb1",
     "lab.js": "5f9ee2e84cd8faf06321a89141d2fa6c63540a2746e5fa20faed5d2f65ec9adb",
-    "lab.py": "fc150385ebadc1816721e3b94d9ce8368199fdf57b5ae143a0cfb86ce6a3b786",
+    "lab.py": "8c09e10568fed4e90d87961e85f5a8c8ee9df7ee764ed200716225c86d79a229",
     "layers.js": "4c8860ac97c6c85b173746663aba8e96b69f439861c354d226e476bdb31715bd",
     "link.py": "957db69944391b6ca38f9caccd0fe0ce613046e81c226525f3592e7a77d94bea",
     "main.py": "a513804aad1c4e2803b9957ba141c70fca4ae0e1df052263819bff9567333241",
@@ -62,7 +62,7 @@
     "validation/explainer_test.py": "587649a96589ef6aa2eb4c4806a1a7e458df793841f3f1c43418f0520c5b9d83",
     "validation/integration.py": "4957cacc4fb8f839ef1d9b8fbcfb5a50fb6b6f2a734b0f98cc225fc585afd880",
     "validation/remotion_test.py": "57b31a27aaa44dcc77e3c77a730b3deb3bf38054c89899f7ebb0a1a7faebbd6a",
-    "version.txt": "14e6eb17bfb2bed74871b7ae972ad0ef1a6fdf08966bf35ec7ef279ad87dff57",
+    "version.txt": "051b4cb7077c9f887296ab8d02c3175a0acdb72ea2379b05b8448f3287daa7d9",
     "worker.js": "6f39244a7c47fc37a2a02c76bae2e9e671a7ba2810abbb1f9f6310565a7e154f"
   }
 }

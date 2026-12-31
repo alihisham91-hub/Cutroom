@@ -1,0 +1,1 @@
+{"name":"cutroom-remotion","private":true,"dependencies":{"@remotion/bundler":"4.0.553","@remotion/cli":"4.0.553","@remotion/renderer":"4.0.553","esbuild":"0.28.2","quickjs-emscripten":"0.32.0","react":"19.3.1","react-dom":"19.3.1","remotion":"4.0.553"}}

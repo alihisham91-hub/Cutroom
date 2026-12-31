@@ -25,6 +25,9 @@ Save before changing sessions. Point tracking follows a high-contrast detail for
 
 Adobe files generates Build.jsx in a child folder of the conformed plate. Keep these together. Run the script inside After Effects to build native graphics and accept the optional MOGRT export. Install matching fonts. Premiere can edit exposed controls and import caption SRT. Edit vector geometry and keyframes in After Effects. Preview typography and temporal interpolation may differ across hosts. No Adobe runtime is bundled.
 
+## Full installation
+`installer/build.sh` makes `Cutroom-Setup-<version>.zip` on Linux. It holds this app, Windows Python, fonts and small starter files. On the PC, extract the ZIP and run **Install Cutroom.cmd**. It downloads the remaining parts, checks each one, and can be run again after an interruption. It installs to `%LOCALAPPDATA%\CutroomStudio` and never touches projects or a newer version. The original design library, example films and studio research list are not included.
+
 ## Install an update
 
 In Salma or the main editor, choose **Updates** and then **Install & restart**. Save your edits first. Starting in 7.2 the updater runs separately on loopback port 47845. The open window can check and download while the editor server is offline. Installation waits for Salma, queued jobs and Premiere handoffs to clear. Keep the launcher open during restart. Studio 7.0 needs the one-time updater package. The source archive alone cannot start the application. The Windows runtime, installed dependencies, example media, local design assets, account data and project state are outside this channel.
