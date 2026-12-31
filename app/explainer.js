@@ -60,7 +60,7 @@ const explainer=(()=>{
   for(const [k,t] of [['paper','Paper'],['dark','Dark paper'],['accent','Accent'],['text','Text'],['edge','Torn edge']])field(colors,t,d.look,k,{type:'color'})
   field(box,'Headline font · PostScript name',d.look,'fontBig');field(box,'Small text font · PostScript name',d.look,'fontSmall')
   pick(box,'Paper edges',d.look,'edges',[['torn','Torn'],['clean','Clean']]);pick(box,'Position',d.look,'position',[['lower','Lower third'],['middle','Middle'],['upper','Upper']])
-  tick(box,'Paper stop-motion look (off = smooth motion)',d.look,'step')
+  tick(box,'Paper stop-motion look (off = smooth motion)',d.look,'stepped')
   field(box,'Corrections · heard = correct',d,'fixes',{rows:4});field(box,'What Claude should know about this client',d,'notes',{rows:3})
   const row=node(box,'div',null,'line')
   button(row,'Save client',async()=>{book=await call('clients',{do:'save',client:d});picked=book.saved;form();say('Saved '+picked)},'mint')

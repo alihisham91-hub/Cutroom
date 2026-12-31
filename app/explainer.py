@@ -9,7 +9,7 @@ from resilience import save
 from timeline import canvas,export,tag
 
 LOOK=dict(paper='#1E2328',dark='#0E1114',accent='#FFC94D',text='#FFF8EC',edge='#D9DCE0',
-          fontBig='Jomhuria-Regular',fontSmall='IBMPlexSansArabic-Bold',edges='torn',position='lower',step=False)
+          fontBig='Jomhuria-Regular',fontSmall='IBMPlexSansArabic-Bold',edges='torn',position='lower',stepped=False)
 EXPLAINER_ICONS=('scales','watch','gavel','book','list','hands','shield','person','court','bag')
 LIMITS=dict(line=26,head=34,slip=36,card=26,stamp=20)
 LEAD=.1
@@ -32,7 +32,7 @@ def client(d):
     for k in ('fontBig','fontSmall'):
         if not re.fullmatch(r'[A-Za-z0-9._-]{1,80}',str(look[k])):raise ValueError('Use the PostScript font name, such as Jomhuria-Regular.')
     if look['edges'] not in ('torn','clean') or look['position'] not in ('lower','middle','upper'):raise ValueError('Check paper edges and position.')
-    look['step']=look['step'] is True
+    look['stepped']=look['stepped'] is True
     if d.get('lang','ar') not in ('ar','en','auto'):raise ValueError('Check the spoken language.')
     fixes=str(d.get('fixes','')).strip()[:4000]
     corrections(fixes)

@@ -12,7 +12,7 @@
   // Graphics are drawn at 2160 x 3840, then scaled to the video.
   var W = 2160, H = 3840, FPS = DATA.fps, TOTAL = DATA.duration, FIT = DATA.w / W;
   var TOP = {lower: 1950, middle: 1400, upper: 420}[L0.position];
-  var STEP = L0.step, TORN = L0.edges === "torn";
+  var STEP = L0.stepped, TORN = L0.edges === "torn";
 
   var ICONS = {
     scales: [{v: [[24,7],[24,41]],i: [[0,0],[0,0]],o: [[0,0],[0,0]],c: false},{v: [[14,41],[34,41]],i: [[0,0],[0,0]],o: [[0,0],[0,0]],c: false},{v: [[9,13],[39,13]],i: [[0,0],[0,0]],o: [[0,0],[0,0]],c: false},{v: [[12,13],[6,28],[18,28]],i: [[0,0],[0,0],[0,0]],o: [[0,0],[0,0],[0,0]],c: true},{v: [[36,13],[30,28],[42,28]],i: [[0,0],[0,0],[0,0]],o: [[0,0],[0,0],[0,0]],c: true}],

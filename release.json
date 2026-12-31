@@ -1,7 +1,7 @@
 {
-  "version": "8.1.1",
+  "version": "8.1.2",
   "base": "studio7-win64-v1",
-  "notes": "Transcription now skips silence, so the first sentence after a long quiet start is no longer lost or invented.",
+  "notes": "Graphics now move smoothly at full frame rate. The first words after a long silence are no longer lost.",
   "files": {
     "Salma.jsx": "f81e2e040debe4ce8ace6a5d1f3f7c4cafda83b9dc920102f51196abbdd2e7cd",
     "adobe8.jsx": "666b1f0676631eaffeb421833573c4e82fd98ae19db24feb4999dcb31b1d6849",
@@ -16,8 +16,8 @@
     "director8.js": "ebbbba555833f04153f420e8d8d53b59cddf64a618530ebf578e1445f8c1a10e",
     "director8.py": "5d1543c398a3a104639157f71aa63c06360aaea7c8a6d1e0adefe124efae96e9",
     "explainer.css": "9b29e377f0b7448778dd644b0fb8a63ee0c85b54881399692fbb18077480a348",
-    "explainer.js": "15b5f0bce3380cdbe70b07cae1e91f9e8377cb8fd540352995348b6a4ab2cb9e",
-    "explainer.py": "b92e1b790fdfbe67e74802b5fd422072f3bd38e1bdbeb5e09b394937ea90fd60",
+    "explainer.js": "54b422a0ff77859bc44a0c7bf66cf33b03bd4c649269b1b10371611dc1753868",
+    "explainer.py": "43df35ffaa620e2114ac69857dcd0f3b92695274e113fb1bc30517dd612d2f2a",
     "eyes.py": "59a1d8ea39c83081fca0e16088d663e31c8eecc866ceba7bb0b7489e9bbd832d",
     "freestyle.py": "69d9b7517971c514a47bc851ed9ef6d0ecd1531b637afb42f79a464c6889f357",
     "fx.py": "8d973b5b74dd5f386123b32f278382c8fb8e2815d535b9cf9f6bb710b4da21a0",
@@ -25,7 +25,7 @@
     "index.html": "313557fc9ad0b5829a9e4ed59bfac747e8f17559f06ee26bf705fefcb6fef422",
     "keeper.py": "30c0082b8af0b1033214336716f7f1691e8129a80e56d872cf98846b9e2453f4",
     "lab.css": "d8b2ac7fb9e01a240ecee805358659e737c422566f6659d47f5b5c78d2f9beb1",
-    "lab.js": "5f9ee2e84cd8faf06321a89141d2fa6c63540a2746e5fa20faed5d2f65ec9adb",
+    "lab.js": "12201fec4ebd845e084348b6d8ee3ba6a3b52da9c2f10bdeb8ae0d42d458b381",
     "lab.py": "8c09e10568fed4e90d87961e85f5a8c8ee9df7ee764ed200716225c86d79a229",
     "layers.js": "4c8860ac97c6c85b173746663aba8e96b69f439861c354d226e476bdb31715bd",
     "link.py": "957db69944391b6ca38f9caccd0fe0ce613046e81c226525f3592e7a77d94bea",
@@ -35,7 +35,7 @@
     "motion.py": "31862ecdfc82488f0e98aef884444aa6b16d0450b3da489b70307c0b7a5cbfb3",
     "native.jsx": "88dd91ac48874dd90647c2cb9a6af3e35ea7e17b4097f5021527550bed1b294f",
     "native.py": "bdc6ba5e21e7963ce3addce114bc2546fbb6f16af98028a4d17a7f633b54b1bb",
-    "paper81.jsx": "a5d609f8ef9114f021daf5856f7aa1e7c5645be8ffda171fc5ba7266b11ec1e2",
+    "paper81.jsx": "e18eff9017a56fb297cd5663165046faea86a71c57ef5ff8879778d1950b48a8",
     "player.css": "5cd8d9b849643becd7031f6e0f1c0a6f680ffa3b85ab51672fb30c60f995ed63",
     "player.js": "96e9129f319597db26b3c269c08bd4114fbd47c9aa2c878413643c5ef9f2fef4",
     "quality.py": "e2935fe719b73304e72bf74f54a6bb51019e72b3b44bd67b6e7dea7db642667a",
@@ -62,7 +62,7 @@
     "validation/explainer_test.py": "587649a96589ef6aa2eb4c4806a1a7e458df793841f3f1c43418f0520c5b9d83",
     "validation/integration.py": "4957cacc4fb8f839ef1d9b8fbcfb5a50fb6b6f2a734b0f98cc225fc585afd880",
     "validation/remotion_test.py": "57b31a27aaa44dcc77e3c77a730b3deb3bf38054c89899f7ebb0a1a7faebbd6a",
-    "version.txt": "051b4cb7077c9f887296ab8d02c3175a0acdb72ea2379b05b8448f3287daa7d9",
+    "version.txt": "9ac93bd13a168c0de5734423d2cb301e7e727b766c741bc1ed3101b8e11ad6a6",
     "worker.js": "6f39244a7c47fc37a2a02c76bae2e9e671a7ba2810abbb1f9f6310565a7e154f"
   }
 }
